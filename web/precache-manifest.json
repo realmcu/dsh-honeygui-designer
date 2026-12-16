@@ -1,5 +1,5 @@
 {
-  "version": "80363677ab0faa3eeb38",
+  "version": "2ce1888a3fd7603e34e1",
   "files": [
     "./",
     "./191.3cb5c7674bdcea10707a.chunk.js",
@@ -24,8 +24,8 @@
     "./examples/smartwatch.png",
     "./icon.svg",
     "./index.html",
+    "./main.250a57c75e1ba60bf71a.js",
     "./main.97488a7c9498d5807b72.css",
-    "./main.ddffdb30f468a94988a3.js",
     "./manifest.webmanifest"
   ]
 }

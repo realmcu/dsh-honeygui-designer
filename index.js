@@ -112,6 +112,8 @@ export function apply(ctx, config = {}) {
       workspace: configuredWorkspace,
       // 面板里的「完整仿真」走宿主：编译用本机 scons/gcc，成功后启动原生窗口
       simulation: { start: startSimulation, status: simulationStatus, launch: launchSimulation },
+      // 面板里的「转换资源」走宿主：无头引擎转 assets/、打包 romfs，不需要编译器
+      convertResources,
       // 面板里「打开本地文件夹」走宿主原生对话框（跨源 iframe 用不了浏览器 API）
       pickDirectory: pickProjectDirectory,
     });
@@ -371,6 +373,39 @@ export function apply(ctx, config = {}) {
       return { ok: true, path: resolved };
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  }
+
+  /** 正在转换资源的工程目录：同一工程同时只跑一次，重复点击直接拒绝 */
+  const converting = new Set();
+
+  /**
+   * 面板「转换资源」：用包里的无头引擎把 assets/ 转成 build/ 下的二进制资源并打包 romfs，
+   * 和 VS Code 扩展的 Convert Resource 一样，不生成代码、不编译。不需要 scons/gcc。
+   */
+  async function convertResources(dir) {
+    if (!isProject(dir)) {
+      return { ok: false, error: `${dir} 下没有 project.json，不是 HoneyGUI 工程目录` };
+    }
+    if (converting.has(dir)) {
+      return { ok: false, error: '这个工程已经在转换资源' };
+    }
+    converting.add(dir);
+    try {
+      const report = await runEngine(dir, ['--no-code']);
+      if (report?.ok === false) {
+        return { ok: false, error: String(report.error ?? '资源转换失败') };
+      }
+      const assets = report?.assets ?? {};
+      return {
+        ok: true,
+        artifacts: Array.isArray(assets.artifacts) ? assets.artifacts.length : 0,
+        durationMs: Number(assets.durationMs ?? 0),
+      };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    } finally {
+      converting.delete(dir);
     }
   }
 

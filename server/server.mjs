@@ -15,6 +15,8 @@
  *   GET  /api/events?ws=       SSE：ui/、project.json 等变更通知
  *   GET  /api/browse?path=     列目录（面板里的「打开本地文件夹」与新建工程选位置）
  *   POST /api/create-project   新建工程（{ parent, name, files }，只建新文件夹，不覆盖）
+ *   POST /api/check-projects   最近工程里哪些目录已不存在（{ paths } → { missing }）
+ *   POST /api/convert?ws=      转换资源（assets/ → build/，打包 romfs；不生成代码、不编译）
  *
  * 只监听 127.0.0.1；除 browse / create-project 外，所有路径都必须落在 ws 指定的工程目录内。
  *
@@ -128,6 +130,11 @@ const state = {
    */
   simulation: undefined,
   /**
+   * 宿主注入的资源转换能力（无头引擎转 assets/、打包 romfs），由 index.js 提供：
+   * `(ws) => Promise<{ ok, artifacts?, durationMs?, error? }>`。没有它时端点返回 501。
+   */
+  convertResources: undefined,
+  /**
    * 宿主注入的目录选择能力（弹系统原生对话框，拿真实路径），由 index.js 提供：
    * `pick(options) => Promise<{ ok, path?, error? }>`。
    * 面板 iframe 是跨源的，浏览器的 showDirectoryPicker 在那里被禁止，所以必须由宿主代选。
@@ -154,7 +161,10 @@ const workspaceCache = new Map();
 function workspaceOf(value) {
   if (typeof value !== 'string' || value === '') return undefined;
   const cached = workspaceCache.get(value);
-  if (cached !== undefined) return cached || undefined;
+  // 命中缓存也要确认工程还在：用户删掉工程目录后不能继续把它当有效工程
+  if (cached && fs.existsSync(path.join(cached, 'project.json'))) return cached;
+  if (cached === '') return undefined;
+  workspaceCache.delete(value);
   let resolved = path.resolve(value);
   try { resolved = fs.realpathSync(resolved); } catch { resolved = ''; }
   const valid = resolved !== '' && fs.existsSync(path.join(resolved, 'project.json'));
@@ -387,6 +397,7 @@ function createHandler() {
           ok: true,
           picker: typeof state.pickDirectory === 'function',
           simulation: Boolean(state.simulation),
+          convert: typeof state.convertResources === 'function',
           workspace: state.workspace ?? null,
           port: req.socket.localPort,
         });
@@ -442,6 +453,21 @@ function createHandler() {
         if (!created.ok) return fail(res, created.status, created.code, created.message);
         workspaceCache.delete(created.path);
         return json(res, 200, { ok: true, path: created.path, written: created.written });
+      }
+
+      // 启动页「最近工程」：问哪些记录过的工程目录还在（含 project.json），已被删的由页面移出列表。
+      // 不走 workspaceOf 的缓存，每次直接查磁盘。和 /api/browse 一样在 ws 守卫之前。
+      if (url.pathname === '/api/check-projects' && req.method === 'POST') {
+        const body = JSON.parse((await readBody(req)) || '{}');
+        const paths = Array.isArray(body.paths) ? body.paths.filter(item => typeof item === 'string' && item !== '') : [];
+        const missing = paths.filter(item => {
+          try {
+            return !fs.existsSync(path.join(path.resolve(item), 'project.json'));
+          } catch {
+            return true;
+          }
+        });
+        return json(res, 200, { ok: true, missing });
       }
 
       if (url.pathname.startsWith('/api/') && !ws) {
@@ -501,6 +527,16 @@ function createHandler() {
           ? state.simulation.status(ws)
           : { ok: true, state: 'unavailable' };
         return json(res, 200, status);
+      }
+
+      // 面板里的「转换资源」：宿主跑无头引擎把 assets/ 转进 build/ 并打包 romfs，
+      // 不生成代码、不编译（同 VS Code 扩展的 Convert Resource）。同步返回结果。
+      if (url.pathname === '/api/convert' && req.method === 'POST') {
+        if (typeof state.convertResources !== 'function') {
+          return fail(res, 501, 'NO_CONVERTER', 'this host does not provide resource conversion');
+        }
+        const converted = await state.convertResources(ws);
+        return json(res, converted && converted.ok ? 200 : 500, converted);
       }
 
       // 编译完成后再单独请求启动：面板点「停止」时不再调它，就不会有窗口冒出来
@@ -581,6 +617,9 @@ export function startDesignerServer(options = {}) {
   }
   if (typeof options.pickDirectory === 'function') {
     state.pickDirectory = options.pickDirectory;
+  }
+  if (typeof options.convertResources === 'function') {
+    state.convertResources = options.convertResources;
   }
   const server = http.createServer(createHandler());
   return (async () => {
