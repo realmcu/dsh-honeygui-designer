@@ -13,8 +13,10 @@
  *   GET  /api/file?ws=&path=   单个文件（base64）
  *   POST /api/files?ws=        写回（{ files: [{ path, base64 }], deleted: [path] }）
  *   GET  /api/events?ws=       SSE：ui/、project.json 等变更通知
+ *   GET  /api/browse?path=     列目录（面板里的「打开本地文件夹」与新建工程选位置）
+ *   POST /api/create-project   新建工程（{ parent, name, files }，只建新文件夹，不覆盖）
  *
- * 只监听 127.0.0.1；所有路径都必须落在 ws 指定的工程目录内。
+ * 只监听 127.0.0.1；除 browse / create-project 外，所有路径都必须落在 ws 指定的工程目录内。
  *
  * 两种用法：
  *   node server.mjs --workspace D:/proj/watch     （命令行，独立运行）
@@ -39,6 +41,10 @@ const MAX_FILE_BYTES = 64 * 1024 * 1024;
  */
 const WRITE_PREFIXES = ['ui/', 'i18n/', 'assets/', 'src/'];
 const WRITE_FILES = new Set(['project.json', 'styles.json', 'CMakeLists.txt']);
+/** 新建工程额外允许的文件（工程骨架里的说明文档；日常回写不需要它） */
+const CREATE_FILES = new Set(['README.md']);
+/** 与浏览器版 PROJECT_NAME_PATTERN 一致：工程名也是文件夹名 */
+const PROJECT_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -200,6 +206,65 @@ function readEntry(absolute, relative) {
 function canWrite(relative) {
   if (WRITE_FILES.has(relative)) return true;
   return WRITE_PREFIXES.some(prefix => relative.startsWith(prefix));
+}
+
+/**
+ * 在 parent 下新建工程文件夹 name 并写入 files（[{ path, base64 }]）。
+ * 拒绝：父目录不存在、名字不合法、同名文件夹已存在、文件越界或不在骨架白名单。
+ * 写到一半失败时删掉这次新建的文件夹，不留半成品（文件夹是本次新建的，删它不会碰到用户已有内容）。
+ * 导出供单测使用。
+ */
+export function createProject({ parent, name, files } = {}) {
+  const reject = (status, code, message) => ({ ok: false, status, code, message });
+  if (typeof parent !== 'string' || parent === '' || !path.isAbsolute(parent)) {
+    return reject(400, 'BAD_PARENT', 'parent must be an absolute directory path');
+  }
+  if (typeof name !== 'string' || !PROJECT_NAME.test(name)) {
+    return reject(400, 'BAD_NAME', 'name may only contain letters, digits and underscores, and must not start with a digit');
+  }
+  if (!Array.isArray(files) || files.length === 0) {
+    return reject(400, 'NO_FILES', 'files must be a non-empty array');
+  }
+  let parentDir;
+  try {
+    parentDir = fs.realpathSync(path.resolve(parent));
+    if (!fs.statSync(parentDir).isDirectory()) return reject(400, 'NOT_A_DIRECTORY', parentDir);
+  } catch {
+    return reject(404, 'NOT_FOUND', parent);
+  }
+  const target = path.join(parentDir, name);
+  if (fs.existsSync(target)) {
+    return reject(409, 'ALREADY_EXISTS', target);
+  }
+  const plan = [];
+  for (const file of files) {
+    const relative = String(file && file.path || '').replace(/\\/g, '/');
+    if (!canWrite(relative) && !CREATE_FILES.has(relative)) {
+      return reject(403, 'WRITE_OUTSIDE_PROJECT', relative);
+    }
+    const absolute = resolveInside(target, relative);
+    if (!absolute) return reject(400, 'BAD_PATH', relative);
+    plan.push({ relative, absolute, data: Buffer.from(String(file.base64 || ''), 'base64') });
+  }
+  if (!plan.some(entry => entry.relative === 'project.json')) {
+    return reject(400, 'NO_PROJECT_JSON', 'files must include project.json');
+  }
+  try {
+    // 不带 recursive：父目录必须已存在，且 name 存在时会报 EEXIST（与上面的检查之间被抢先创建也不会覆盖）
+    fs.mkdirSync(target);
+  } catch (error) {
+    return reject(error && error.code === 'EEXIST' ? 409 : 500, error && error.code === 'EEXIST' ? 'ALREADY_EXISTS' : 'CREATE_FAILED', target);
+  }
+  try {
+    for (const entry of plan) {
+      fs.mkdirSync(path.dirname(entry.absolute), { recursive: true });
+      fs.writeFileSync(entry.absolute, entry.data, { flag: 'wx' });
+    }
+  } catch (error) {
+    fs.rmSync(target, { recursive: true, force: true });
+    return reject(500, 'CREATE_FAILED', error instanceof Error ? error.message : String(error));
+  }
+  return { ok: true, path: target, written: plan.map(entry => entry.relative) };
 }
 
 // ---------------------------------------------------------------------------
@@ -366,6 +431,17 @@ function createHandler() {
           roots: driveRoots(),
           entries,
         });
+      }
+
+      // 面板里的「新建工程」：在用户选定的目录下建一个新文件夹，写入工程骨架。
+      // 只建不存在的文件夹，从不覆盖已有内容；文件只能落在工程骨架的白名单里。
+      // 和 /api/browse 一样在 ws 守卫之前：新建时还没有工程。
+      if (url.pathname === '/api/create-project' && req.method === 'POST') {
+        const body = JSON.parse((await readBody(req)) || '{}');
+        const created = createProject(body);
+        if (!created.ok) return fail(res, created.status, created.code, created.message);
+        workspaceCache.delete(created.path);
+        return json(res, 200, { ok: true, path: created.path, written: created.written });
       }
 
       if (url.pathname.startsWith('/api/') && !ws) {

@@ -15,7 +15,8 @@ npm 包名 `dsh-honeygui-designer`，走 DSH 插件市场索引分发（git 来�
 |---|---|---|
 | Host 半边 | `index.js`、`server/server.mjs` | 起本机服务（默认 `127.0.0.1:39300`），提供设计器静态站点与工程文件 API；注册 `honeygui_validate` / `honeygui_codegen` / `honeygui_build` / `honeygui_selection` |
 | 编译工具链 | `lib/sim`（约 17MB） | `win32_sim` 脚手架、引擎头文件与预编译库；`honeygui_build` 编译时传给引擎（`--lib-sim`），本机仍需装 scons + gcc |
-| Client 半边 | `client.js` | 侧栏脚部图标 + 插件页「打开设计器」按钮，让右侧面板加载设计器 |
+| Client 半边 | `client.js` | 侧栏脚部图标 + 插件页「打开设计器」按钮，让右侧面板加载设计器；每会话一个设计器与工程的专属会话 |
+| 单测 | `tests/` | 工程 ↔ 会话关联规则、工程目录解析、面板新建工程：`npm test` |
 | 设计器 | `web/` | HoneyDesigner 主仓 `npm run build:web` 的产物副本（由 `npm run build` 同步，随版本提交入库；默认不含浏览器内编译工具链，见「构建」） |
 | 无头引擎 | `engine/generate.mjs` | HoneyDesigner 主仓 `npm run build:generate-tool` 的产物副本（同上） |
 | 市场索引 | `scripts/market-index.mjs` | 生成 DSH 插件市场索引（format 1） |
@@ -131,7 +132,7 @@ node scripts/market-index.mjs --out dist/market/index.json                      
 
 工程目录按顺序解析，通常不需要配 `workspace`：
 
-1. 当前会话的工作目录（它本身是 HoneyGUI 工程时）
+1. 当前会话所在的工作区或工作目录（它本身是 HoneyGUI 工程时）
 2. 插件配置的 `workspace`
 3. 任一把工程目录当根的工作区
 4. 都没有 → 面板停在设计器的启动页
@@ -142,6 +143,36 @@ node scripts/market-index.mjs --out dist/market/index.json                      
   用对话头部的展开按钮放大，设计器会恢复完整三栏。
 - **插件页「打开设计器」**：从插件详情页进入。
 - **只开设计器**：直接访问 `http://127.0.0.1:39300/?embed=1&ws=<工程目录>`，不经过 DSH。
+
+### 每个会话一个设计器
+
+右侧面板本来就是每个会话一份，设计器 tab 声明了 `keepMounted`：切到别的会话再切回来，
+iframe 不重建，画布、打开的文件、撤销历史都还在。
+
+设计器在面板里打开别的工程（启动页「打开本地文件夹」）、切换 HML、回到启动页时，会
+`postMessage` 告诉插件；插件按会话记进 `localStorage`（`dsh-honeygui-designer.location.<会话 id>`），
+DSH 重启后同一会话的设计器回到原来的工程和文件。面板里打开过的本地文件夹也会记进启动页的
+「最近工程」。这一侧的上报在 HoneyDesigner 主仓的 `src/web/host/embedBridge.ts`。
+
+面板隐藏了网页版的顶部工程栏，回到启动页（新建、打开别的工程）用设计器左上角工程菜单里的
+**返回工程列表**。在面板里新建工程时，保存位置选「本地文件夹」，再在面板里选一个父目录，
+插件会在那里新建以工程名命名的文件夹（`POST /api/create-project`：只建新文件夹，同名已存在就拒绝，
+不覆盖任何已有内容）。
+
+### 工程与专属会话
+
+一个 HoneyGUI 工程对应一个 DSH 工作区（工程目录）和一个专属会话：
+
+- **在已经用着设计器的会话里打开**：原地继续，不换会话。
+- **在没用过设计器的会话里打开**：会话目录是 HoneyGUI 工程就用它，否则用插件配置或任一工程
+  工作区；工程目录自动登记为工作区，并切到它的专属会话。没有就在该工作区里新建一个，输入框
+  预填一句「这个会话负责 HoneyGUI 工程…」，发出后 DSH 按它起标题。
+- **专属会话怎么认**：该工作区里置顶、未归档的会话；没有置顶的，取最近更新、发过消息的会话。
+  新建的会话发出第一条消息后，再切回它时会被自动置顶（DSH 不允许置顶还没发过消息的空白会话）。
+
+专属会话不另外存储，来自 DSH 的工作区、会话、置顶与归档数据：在 DSH 里取消置顶、归档或
+重命名会话，插件都会照此判断。想换一个会话负责这个工程，把它置顶即可；归档后再打开设计器
+会新建一个。
 
 ## 工具
 
@@ -168,4 +199,5 @@ node scripts/market-index.mjs --out dist/market/index.json                      
 
 工程文件 API（`/api/project`、`/api/file`、`/api/files`、`/api/events`）的回写规则见主仓的
 [开发指南](https://github.com/realmcu/HoneyDesigner/blob/master/docs/开发指南.md)「浏览器版 / 远端工程与面板模式」；
-插件另外提供 `/api/selection`（设计器上报选区）与 `/api/simulate`（宿主编译与启动仿真）。
+插件另外提供 `/api/selection`（设计器上报选区）、`/api/simulate`（宿主编译与启动仿真）、
+`/api/browse`（面板里选文件夹）与 `/api/create-project`（面板里新建工程）。

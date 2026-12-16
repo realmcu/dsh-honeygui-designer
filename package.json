@@ -48,6 +48,7 @@
   ],
   "scripts": {
     "build": "node scripts/build.mjs",
+    "test": "node --test tests",
     "market:index": "node scripts/market-index.mjs"
   },
   "dsh": {

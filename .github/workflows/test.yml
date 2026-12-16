@@ -1,0 +1,32 @@
+name: Test
+
+# 插件自己的单测：工程 ↔ 会话关联规则、工程目录解析、面板新建工程。
+# 纯 Node 内置 test runner，不需要安装依赖。
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20.x
+
+      - name: Syntax check
+        run: |
+          node --check index.js
+          node --check client.js
+          node --check server/server.mjs
+
+      - name: Unit tests
+        run: npm test

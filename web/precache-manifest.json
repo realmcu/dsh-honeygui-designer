@@ -1,14 +1,14 @@
 {
-  "version": "7e5e4b56189e6d9526fb",
+  "version": "5ed07f1d85c9fc1abffe",
   "files": [
     "./",
+    "./191.3cb5c7674bdcea10707a.chunk.js",
+    "./191.8e4f6286e912d36ae89e.css",
     "./215.8102c81f16d0ffdefe70.css",
     "./215.e61612e60aa49865a55f.chunk.js",
     "./244.1df53dd64d23105277cf.css",
     "./244.dcc19162c153532e61de.chunk.js",
     "./278.fa52a796c9b5b33cf181.chunk.js",
-    "./3.6c5ec0632bb83abdb470.css",
-    "./3.b6e252533b3a42143327.chunk.js",
     "./354.da55eb8748b3213ede17.chunk.js",
     "./367.e5feac95e33cd4582f86.chunk.js",
     "./51.a5ca332231c24f93a0cf.chunk.js",
@@ -24,8 +24,8 @@
     "./examples/smartwatch.png",
     "./icon.svg",
     "./index.html",
-    "./main.67fda7654ee5d45cd78f.js",
     "./main.97488a7c9498d5807b72.css",
+    "./main.d3f38b5083068bb45de1.js",
     "./manifest.webmanifest"
   ]
 }

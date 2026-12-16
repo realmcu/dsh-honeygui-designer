@@ -30,28 +30,20 @@ function isProject(dir) {
 /**
  * 解析要打开的工程目录（纯函数，便于单测）。
  *
- * 优先级：当前会话的工作目录（它本身就是 HoneyGUI 工程时）→ 插件配置 → 任一
- * 已注册工作区里的 HoneyGUI 工程。这样用户把工程目录当 DSH 工作区打开时不用改配置，
- * 而配置里的默认工程仍然是兜底。
+ * 优先级：显式指定的工程（Client 已知该会话的工作目录时直接传过来）→ 当前会话所属的
+ * 工作区（它本身是 HoneyGUI 工程时）→ 插件配置 → 任一已注册工作区里的 HoneyGUI 工程。
+ * 这样用户把工程目录当 DSH 工作区打开时不用改配置，而配置里的默认工程仍然是兜底。
  *
- * @param {{ sessionId?: string, configured?: string, workspaces?: Array<{ path: string, getSessionHeaders?: () => Array<{ id: string, cwd?: string }> }> }} input
+ * @param {{ project?: string, sessionId?: string, configured?: string, workspaces?: Array<{ path: string, sessionIds?: readonly string[] }> }} input
  */
-export function resolveWorkspace({ sessionId, configured, workspaces = [] } = {}) {
+export function resolveWorkspace({ project, sessionId, configured, workspaces = [] } = {}) {
+  if (isProject(project)) {
+    return { path: project, source: 'session' };
+  }
   if (sessionId) {
-    for (const workspace of workspaces) {
-      let headers = [];
-      try {
-        headers = workspace.getSessionHeaders ? workspace.getSessionHeaders() : [];
-      } catch {
-        headers = [];
-      }
-      const header = headers.find(entry => entry.id === sessionId);
-      if (header && isProject(header.cwd)) {
-        return { path: header.cwd, source: 'session' };
-      }
-      if (isProject(workspace.path)) {
-        return { path: workspace.path, source: 'workspace' };
-      }
+    const owner = workspaces.find(workspace => (workspace.sessionIds ?? []).includes(sessionId));
+    if (owner && isProject(owner.path)) {
+      return { path: owner.path, source: 'session' };
     }
   }
   if (configured) {
@@ -148,8 +140,10 @@ export function apply(ctx, config = {}) {
         res.end(JSON.stringify({ ok: false, error: 'designer server is starting' }));
         return;
       }
-      const sessionId = new URL(_req.url || '/', 'http://127.0.0.1').searchParams.get('session') || undefined;
-      const resolved = resolveWorkspace({ sessionId, configured: configuredWorkspace, workspaces: listWorkspaces() });
+      const params = new URL(_req.url || '/', 'http://127.0.0.1').searchParams;
+      const sessionId = params.get('session') || undefined;
+      const project = params.get('project') ? path.resolve(params.get('project')) : undefined;
+      const resolved = resolveWorkspace({ project, sessionId, configured: configuredWorkspace, workspaces: listWorkspaces() });
       const query = new URLSearchParams({ embed: '1' });
       if (resolved) {
         query.set('ws', resolved.path);
