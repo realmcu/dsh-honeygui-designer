@@ -1,0 +1,65 @@
+name: Deploy Plugin Market Index
+
+# 市场索引（format 1）随 master 发布到 GitHub Pages：
+# https://realmcu.github.io/dsh-honeygui-designer/market/index.json
+# 分发走 git 来源（npm 尚未发布时由 --source auto 兜底），pin 到本次提交；
+# 用户在 DSH 的 Discover 页添加上面的索引地址即可安装或更新。
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'package.json'
+      - 'icon.svg'
+      - 'locale/**'
+      - 'scripts/market-index.mjs'
+      - 'web/**'
+      - 'engine/**'
+      - 'lib/**'
+      - '.github/workflows/market.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# 只保留最新一次部署；正在进行的生产部署不取消，避免站点处于半更新状态
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20.x
+
+      # 用 DSH 同版本的官方校验器校验索引；本地没装时脚本会退回内置校验
+      - name: Install market index validator
+        run: npm install --no-save --no-package-lock @deepseek-ai/dsh-plugin-market-index@0.2.2-rc.5
+
+      - name: Generate plugin market index
+        env:
+          COMMIT: ${{ github.sha }}
+        run: node scripts/market-index.mjs --source auto --commit "$COMMIT" --out dist/market/index.json
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
