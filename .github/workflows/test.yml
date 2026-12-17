@@ -30,3 +30,6 @@ jobs:
 
       - name: Unit tests
         run: npm test
+
+      - name: Verify designer build artifacts match provenance
+        run: node scripts/check-sync.mjs

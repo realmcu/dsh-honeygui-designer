@@ -60,7 +60,15 @@ npm run build -- --honeygui ../HoneyDesigner
 ```
 
 `npm run build` 会调用主仓的 `build:web` 与 `build:generate-tool`，再复制产物到本仓库；
+复制完 `web/` 后会生成 `designer-build.json`，记录本次同步对应的 HoneyDesigner 提交与产物摘要。
 `--skip-web` / `--skip-engine` 复用主仓已有构建，`--skip-lib-sim` 复用本仓库已有工具链。
+
+发布前一致性校验（`npm run check:sync`，`npm publish` 的 `prepublishOnly` 与 CI 也会跑）：
+
+- 校验 `web/` 内容与 `designer-build.json` 记录的摘要一致，没被手工改过或漏同步；
+- 本机找得到 HoneyDesigner 主仓时（默认同级 `../HoneyDesigner`，或 `--honeygui` / `HONEYGUI_REPO`），
+  再比对主仓 `dist/web` 与 `web/` 逐文件一致、主仓提交就是记录里的提交，且构建相关源码没有未提交改动；
+- 找不到主仓时（如 GitHub Actions）只做摘要校验并给出提示。
 
 默认复制会跳过 sourcemap 和浏览器内「完整编译」用的工具链（`sim/clang` 约 100MB、
 `sim/binaryen` 约 14MB 与头文件包），`web/` 约 18MB、npm 包 12.8MB；带上则是
@@ -84,8 +92,9 @@ npm run build -- --skip-web --with-toolchain
 
 ```cmd
 npm run build
+npm run check:sync
 :: 1. 改 package.json 的 version（例如 0.1.0 → 0.1.1）
-:: 2. 提交产物与版本
+:: 2. 提交产物、designer-build.json 与版本
 git add -A
 git commit -m "chore: release 0.1.1"
 :: 3. 打 tag、推上去
@@ -93,6 +102,9 @@ git tag v0.1.1
 git push origin master
 git push origin v0.1.1
 ```
+
+`npm run check:sync` 必须在同步过主仓最新构建的机器上通过（同级的 HoneyDesigner 主仓存在），
+否则会报出 `web/` 与主仓构建不一致或提交未对齐，避免把旧设计器产物发给用户。
 
 `.github/workflows/publish.yml` 会：校验 tag 与 master 上 `package.json` 的 version 一致
 → 确认产物目录都在 master 里 → 触发 `.github/workflows/market.yml` 重新生成并部署索引。

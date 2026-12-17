@@ -23,6 +23,7 @@ import { execFileSync } from 'node:child_process';
 import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { writeWebProvenance } from './web-provenance.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, '..');
@@ -106,10 +107,13 @@ if (!existsSync(path.join(DIST, 'index.html'))) {
 
 rmSync(TARGET, { recursive: true, force: true });
 cpSync(DIST, TARGET, { recursive: true, filter: keepSource(DIST) });
+// 记录本次 web/ 的来源提交与内容摘要：发布前 npm run check:sync 据此校验有没有漏同步
+const provenance = writeWebProvenance(path.join(REPO, 'designer-build.json'), HONEYGUI, TARGET);
 
 const bytes = sizeOf(TARGET);
 const note = withToolchain ? '已跳过 sourcemap（含浏览器内编译工具链）' : '已跳过 sourcemap 与浏览器内编译工具链';
 console.log(`build: ${path.relative(REPO, TARGET)} (${(bytes / 1024 / 1024).toFixed(1)} MB，${note})`);
+console.log(`build: designer-build.json (HoneyDesigner ${provenance.designer.commit ? provenance.designer.commit.slice(0, 8) : '未知提交'}${provenance.designer.dirty ? '，有未提交改动' : ''})`);
 
 // 无头生成引擎：agent 工具用它校验/生成，不需要浏览器面板
 if (!skipEngine) {

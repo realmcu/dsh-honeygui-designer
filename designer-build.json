@@ -1,0 +1,13 @@
+{
+  "designer": {
+    "repo": "HoneyDesigner",
+    "commit": "d7eb92be5d8d29d46af95e3ac428fe40b1bb3518",
+    "dirty": false,
+    "builtAt": "2026-12-17T09:40:20.635Z"
+  },
+  "web": {
+    "digest": "sha256:c55e1a3ce8070feb4dc0c863d87d6dde9301e9f8d1ba1e6599badea7e6a379f2",
+    "files": 43,
+    "bytes": 19186898
+  }
+}

@@ -68,6 +68,10 @@ jobs:
 
           echo "version=$package_version" >> "$GITHUB_OUTPUT"
 
+      # 一致性兜底：web/ 必须与 designer-build.json 记录的来源构建一致（CI 里没有主仓，只校验摘要）
+      - name: Verify designer build artifacts match provenance
+        run: node scripts/check-sync.mjs
+
       # git 来源要求产物入库，否则用户装出来的插件没有设计器、引擎和编译工具链
       - name: Verify release artifacts are committed
         run: |

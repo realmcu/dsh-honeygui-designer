@@ -49,14 +49,20 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "test": "node --test tests",
-    "market:index": "node scripts/market-index.mjs"
+    "market:index": "node scripts/market-index.mjs",
+    "check:sync": "node scripts/check-sync.mjs",
+    "prepublishOnly": "node scripts/check-sync.mjs"
   },
   "dsh": {
-    "bundle": { "patch": "./cordis.patch.yml" },
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
     "client": {
       "platform": "web",
       "immediately": true,
-      "inject": ["@deepseek-ai/dsh-client-ui-sidebar-right"]
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-sidebar-right"
+      ]
     }
   }
 }
