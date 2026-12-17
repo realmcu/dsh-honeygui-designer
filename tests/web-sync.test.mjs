@@ -49,6 +49,12 @@ test('摘要忽略 sourcemap 与浏览器内编译工具链', () => {
     assert.equal(a.files, 3);
 });
 
+test('摘要忽略 CRLF / LF 换行差异（Windows 工作区与 GitHub Actions 检出）', () => {
+    const lf = makeProject('eol-lf', { 'index.html': '<a>\n<b>\n', 'main.js': 'x\ny\n' });
+    const crlf = makeProject('eol-crlf', { 'index.html': '<a>\r\n<b>\r\n', 'main.js': 'x\r\ny\r\n' });
+    assert.equal(webDigest(path.join(lf, 'web')).digest, webDigest(path.join(crlf, 'web')).digest);
+});
+
 test('没有主仓时：摘要一致通过，篡改 web 会失败', () => {
     const root = makeProject('no-main', BASE);
     writeWebProvenance(path.join(root, 'designer-build.json'), path.join(tmp, 'missing-repo'), path.join(root, 'web'));

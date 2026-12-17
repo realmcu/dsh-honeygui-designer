@@ -38,13 +38,35 @@ function listFiles(root, prefix = '') {
     return out.sort();
 }
 
-/** 产物摘要：相对路径 + 内容（按路径排序）全部计入，文件增删改都会改变结果 */
+/**
+ * 摘要前把 CRLF 统一成 LF：Windows 工作区与 GitHub Actions 检出的换行不同，
+ * 但 webpack 产物本身没有版本意义，不归一化会让同一份提交在两边的摘要对不上。
+ * 按 latin1 逐字节处理，二进制文件里碰巧出现的 \r\n 也做同样的确定性归一化。
+ */
+function normalizeEol(data) {
+    if (!data.includes(0x0d) || !data.includes(0x0a)) return data;
+    const bytes = Buffer.from(data);
+    const chunks = [];
+    const lf = Buffer.from('\n');
+    let start = 0;
+    for (let index = 0; index < bytes.length - 1; index++) {
+        if (bytes[index] === 0x0d && bytes[index + 1] === 0x0a) {
+            chunks.push(bytes.subarray(start, index), lf);
+            start = index + 2;
+            index++;
+        }
+    }
+    chunks.push(bytes.subarray(start));
+    return Buffer.concat(chunks);
+}
+
+/** 产物摘要：相对路径 + 内容（按路径排序；换行归一化后）全部计入，文件增删改都会改变结果 */
 export function webDigest(root) {
     const hash = createHash('sha256');
     const files = listFiles(root);
     let bytes = 0;
     for (const relative of files) {
-        const data = fs.readFileSync(path.join(root, relative));
+        const data = normalizeEol(fs.readFileSync(path.join(root, relative)));
         bytes += data.length;
         hash.update(relative);
         hash.update('\0');
@@ -65,8 +87,8 @@ export function diffWebDirs(expectedRoot, actualRoot, limit = 8) {
         if (!actualSet.has(relative)) {
             differences.push(`缺失 ${relative}`);
         } else {
-            const a = fs.readFileSync(path.join(expectedRoot, relative));
-            const b = fs.readFileSync(path.join(actualRoot, relative));
+            const a = normalizeEol(fs.readFileSync(path.join(expectedRoot, relative)));
+            const b = normalizeEol(fs.readFileSync(path.join(actualRoot, relative)));
             if (!a.equals(b)) differences.push(`不同 ${relative}`);
         }
         if (differences.length >= limit) return differences;
