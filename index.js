@@ -4,9 +4,10 @@
  * 两件事：
  * 1. 在本机 127.0.0.1 上起一个静态服务 + 工程文件 API，把 web/（设计器）挂出来；
  *    面板里打开的是 http://127.0.0.1:<port>/?embed=1&ws=<工程目录>。
- * 2. 注册 honeygui_validate / honeygui_codegen / honeygui_build / honeygui_selection 四个工具：
- *    前三个跑的是打包出来的无头引擎（engine/generate.mjs），第四个读面板实时选区；
- *    都不需要打开 VS Code。
+ * 2. 注册 honeygui_validate / honeygui_codegen / honeygui_build / honeygui_selection /
+ *    honeygui_variant_save / honeygui_variant_list / honeygui_variant_apply 工具：
+ *    前三个跑的是打包出来的无头引擎（engine/generate.mjs），第四个读面板实时选区，
+ *    后三个管理方案快照（保存 / 列出 / 采用）；都不需要打开 VS Code。
  *
  * 页面和 API 同源，所以设计器直接读写本地工程目录，不需要 CORS。
  */
@@ -14,6 +15,7 @@ import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { listVariants, saveVariant, applyVariant } from './server/variants.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ENGINE = path.join(HERE, 'engine', 'generate.mjs');
@@ -21,6 +23,28 @@ const ENGINE = path.join(HERE, 'engine', 'generate.mjs');
 const LIB_SIM = path.join(HERE, 'lib', 'sim');
 /** 编译要在 PATH 上找到的工具；缺失时给出可执行的安装提示 */
 const BUILD_TOOLS = ['scons', 'gcc'];
+
+/**
+ * 编译前先把仿真脚手架（lib/sim/win32_sim）放进 build/，只补缺的文件、不删任何东西。
+ *
+ * 引擎 --build 的顺序是：先转换资源（写 build/assets 与 romfs），再准备编译目录。
+ * 准备编译目录时如果看到 build/ 在但 build/port 不在，会把整个 build/ 删掉重建——
+ * 刚生成的 romfs 跟着被删，编译照样报成功，但程序启动就显示「ROMFS NOT MATCH」；
+ * 在 Windows 上删完立刻往同一路径复制还可能报 EPERM: mkdir build。build/ 只有资源
+ * 没有脚手架的情况很常见（单独转换过资源、切换过方案），所以先把脚手架补齐，引擎就不会去删。
+ * @returns {boolean} 是否补了脚手架
+ */
+export function ensureSimScaffold(dir, libSim) {
+  const buildDir = path.join(dir, 'build');
+  const source = path.join(libSim, 'win32_sim');
+  if (!fs.existsSync(source) || fs.existsSync(path.join(buildDir, 'port'))) {
+    return false;
+  }
+  fs.mkdirSync(buildDir, { recursive: true });
+  // force:false + errorOnExist:false：已有的文件（例如转换好的资源）一律不覆盖
+  fs.cpSync(source, buildDir, { recursive: true, force: false, errorOnExist: false });
+  return true;
+}
 
 /** 目录是不是 HoneyGUI 工程 */
 function isProject(dir) {
@@ -111,7 +135,7 @@ export function apply(ctx, config = {}) {
       dist,
       workspace: configuredWorkspace,
       // 面板里的「完整仿真」走宿主：编译用本机 scons/gcc，成功后启动原生窗口
-      simulation: { start: startSimulation, status: simulationStatus, launch: launchSimulation },
+      simulation: { start: startSimulation, status: simulationStatus, launch: launchSimulation, stop: stopSimulation },
       // 面板里的「转换资源」走宿主：无头引擎转 assets/、打包 romfs，不需要编译器
       convertResources,
       // 面板里「打开本地文件夹」走宿主原生对话框（跨源 iframe 用不了浏览器 API）
@@ -409,6 +433,12 @@ export function apply(ctx, config = {}) {
     }
   }
 
+  /** 跑引擎的编译：先补脚手架，避免引擎把刚转换好的资源删掉（见 ensureSimScaffold） */
+  function runBuild(dir) {
+    ensureSimScaffold(dir, LIB_SIM);
+    return runEngine(dir, ['--build', '--lib-sim', LIB_SIM], 900000);
+  }
+
   /**
    * 面板「完整仿真」：用本机工具链编译，成功后启动原生仿真窗口（SDL）。
    * 等价于 VS Code 扩展里的构建 + 仿真；区别只是窗口开在桌面上，不嵌进面板。
@@ -437,7 +467,7 @@ export function apply(ctx, config = {}) {
             + missing.map(name => (name === 'scons' ? 'pip install scons' : '装 MinGW-w64 8.1.0 posix-sjlj 并加入 PATH')).join('；');
           return;
         }
-        const report = await runEngine(dir, ['--build', '--lib-sim', LIB_SIM], 900000);
+        const report = await runBuild(dir);
         const build = report?.build ?? {};
         job.errors = Number(build.errors ?? 0);
         job.warnings = Number(build.warnings ?? 0);
@@ -451,7 +481,8 @@ export function apply(ctx, config = {}) {
           job.error = build.error ? String(build.error) : `编译失败：${job.errors} 个错误`;
           return;
         }
-        job.state = 'built';
+        // 编译途中点了停止：编完也不启动窗口
+        job.state = job.cancelled ? 'stopped' : 'built';
       } catch (error) {
         job.state = 'failed';
         job.error = error instanceof Error ? error.message : String(error);
@@ -476,6 +507,8 @@ export function apply(ctx, config = {}) {
     if (!fs.existsSync(exePath)) {
       return { ok: false, error: `找不到产物 ${exePath}` };
     }
+    // 同一个工程同时只开一个仿真窗口：上一次的先关掉（和 VS Code 扩展一致）
+    killSimulator(dir);
     // 原生窗口：detached + stdio ignore，关掉插件后窗口仍可继续
     const child = spawn(exePath, [], {
       cwd: path.dirname(exePath),
@@ -485,7 +518,45 @@ export function apply(ctx, config = {}) {
     child.unref();
     job.state = 'running';
     job.pid = child.pid ?? null;
+    runningSimulators.set(dir, job.pid);
+    child.on('exit', () => {
+      if (runningSimulators.get(dir) === job.pid) runningSimulators.delete(dir);
+      if (job.state === 'running') job.state = 'exited';
+    });
     return { ok: true, state: 'running', pid: job.pid, executable: job.executable };
+  }
+
+  /** 每个工程正在运行的仿真窗口 pid */
+  const runningSimulators = new Map();
+
+  /**
+   * 关掉工程的仿真窗口。Windows 用 taskkill /T 连子进程一起结束（SDL 窗口进程），
+   * 其他平台发 SIGTERM。进程已经退出时什么都不做。
+   * @returns {boolean} 是否找到了正在运行的窗口
+   */
+  function killSimulator(dir) {
+    const pid = runningSimulators.get(dir);
+    if (!pid) return false;
+    runningSimulators.delete(dir);
+    try {
+      if (process.platform === 'win32') {
+        spawn('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }).on('error', () => undefined);
+      } else {
+        process.kill(pid, 'SIGTERM');
+      }
+    } catch {
+      // 已经退出
+    }
+    return true;
+  }
+
+  /** 面板点「停止」：关掉仿真窗口；还在编译时标记取消，编译完不再启动 */
+  function stopSimulation(dir) {
+    const job = simulationJobs.get(dir);
+    if (job && job.state === 'building') job.cancelled = true;
+    const stopped = killSimulator(dir);
+    if (job && (job.state === 'running' || job.state === 'built')) job.state = 'stopped';
+    return { ok: true, stopped };
   }
 
   ctx.effect(() => ctx.tools.register({
@@ -572,7 +643,7 @@ export function apply(ctx, config = {}) {
           hint: `本机缺少 ${missing.join('、')}：${missing.map(name => hints[name] ?? name).join('；')}`,
         };
       }
-      const report = await runEngine(dir, ['--build', '--lib-sim', LIB_SIM], 900000);
+      const report = await runBuild(dir);
       const build = report?.build ?? {};
       return {
         ok: build.ok === true,
@@ -716,4 +787,195 @@ export function apply(ctx, config = {}) {
       };
     },
   }), 'honeygui: selection tool');
+
+  // ---------------------------------------------------------------------------
+  // 方案管理（variants）：把工程存成快照，AI 可以并行改出几版供用户挑选
+  // ---------------------------------------------------------------------------
+
+  ctx.effect(() => ctx.tools.register({
+    name: 'honeygui_variant_save',
+    description:
+      'Save the current state of a HoneyGUI project as a named design variant (a snapshot of ui/, i18n/, assets/, '
+      + 'project.json and styles.json under .honeygui/variants). Use it to keep several design options side by side: '
+      + 'save a baseline first, then save each AI-changed version as its own variant instead of overwriting the previous one. '
+      + 'Call it whenever the user asks to keep, save or snapshot the current design, or asks for several design options or '
+      + 'versions to compare (e.g. 「存一版」「保存这个方案」「做几个方案」「出 3 版给我挑」).',
+    parameters: {
+      type: 'object',
+      properties: {
+        project: {
+          type: 'string',
+          description: 'Absolute project directory containing project.json. Defaults to the plugin workspace.',
+        },
+        name: { type: 'string', description: 'Short name shown in the variants list, e.g. "Dark theme" or "v2".' },
+        note: { type: 'string', description: 'Optional one-line description of what changed in this variant.' },
+        basedOn: { type: 'string', description: 'Optional id of the variant this one was derived from.' },
+      },
+      required: ['name'],
+      additionalProperties: false,
+    },
+    output: {
+      schema: {
+        type: 'object',
+        properties: {
+          ok: { type: 'boolean' },
+          id: { type: 'string' },
+          name: { type: 'string' },
+          createdAt: { type: 'number' },
+          files: { type: 'number' },
+          bytes: { type: 'number' },
+        },
+        additionalProperties: false,
+      },
+      render(_args, value) {
+        return text(`HoneyGUI: 已保存方案「${value?.name ?? ''}」（${value?.id ?? ''}，${value?.files ?? 0} 个文件）`);
+      },
+    },
+    timeoutMs: 120000,
+    async execute(args) {
+      const dir = projectOf(args?.project);
+      const meta = saveVariant(dir, {
+        name: args?.name,
+        note: args?.note,
+        source: 'ai',
+        basedOn: args?.basedOn,
+      });
+      return {
+        ok: true,
+        id: meta.id,
+        name: meta.name,
+        createdAt: meta.createdAt,
+        files: meta.files,
+        bytes: meta.bytes,
+      };
+    },
+  }), 'honeygui: variant save tool');
+
+  ctx.effect(() => ctx.tools.register({
+    name: 'honeygui_variant_list',
+    description:
+      'List the saved design variants of a HoneyGUI project (newest first) with their id, name, note, source and time. '
+      + 'Use the returned id with honeygui_variant_apply. Call it when the user asks which versions exist '
+      + '(e.g. 「有哪些方案」「之前存了哪几版」) or refers to a variant by name or order.',
+    parameters: {
+      type: 'object',
+      properties: {
+        project: {
+          type: 'string',
+          description: 'Absolute project directory containing project.json. Defaults to the plugin workspace.',
+        },
+      },
+      additionalProperties: false,
+    },
+    output: {
+      schema: {
+        type: 'object',
+        properties: {
+          ok: { type: 'boolean' },
+          variants: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                id: { type: 'string' },
+                name: { type: 'string' },
+                note: { type: 'string' },
+                source: { type: 'string' },
+                createdAt: { type: 'number' },
+                entryHml: { type: 'string' },
+              },
+              additionalProperties: false,
+            },
+          },
+        },
+        additionalProperties: false,
+      },
+      render(_args, value) {
+        const variants = value?.variants ?? [];
+        if (variants.length === 0) {
+          return text('HoneyGUI: 还没有保存过方案');
+        }
+        const lines = [`HoneyGUI: 共 ${variants.length} 个方案`];
+        for (const variant of variants) {
+          lines.push(`- ${variant.id} · ${variant.name}${variant.note ? ` — ${variant.note}` : ''}（${variant.source}）`);
+        }
+        return text(lines.join('\n'));
+      },
+    },
+    timeoutMs: 15000,
+    async execute(args) {
+      const dir = projectOf(args?.project);
+      return {
+        ok: true,
+        variants: listVariants(dir).map(variant => ({
+          id: variant.id,
+          name: variant.name,
+          note: variant.note ?? '',
+          source: variant.source,
+          createdAt: variant.createdAt ?? 0,
+          entryHml: variant.entryHml ?? '',
+        })),
+      };
+    },
+  }), 'honeygui: variant list tool');
+
+  ctx.effect(() => ctx.tools.register({
+    name: 'honeygui_variant_apply',
+    description:
+      'Adopt a saved design variant: writes its snapshot back into the project (ui/, i18n/, assets/, project.json, '
+      + 'styles.json). The current state is first saved as an automatic backup variant unless backup is false, so '
+      + 'applying never loses the existing design. Call it when the user picks a variant or wants to go back to an earlier '
+      + 'version (e.g. 「用第二版」「就要深色那版」「回到原版」「撤回刚才的方案」), and between variants when building several from one baseline.',
+    parameters: {
+      type: 'object',
+      properties: {
+        project: {
+          type: 'string',
+          description: 'Absolute project directory containing project.json. Defaults to the plugin workspace.',
+        },
+        id: { type: 'string', description: 'Variant id from honeygui_variant_list.' },
+        backup: {
+          type: 'boolean',
+          description: 'Save the current state as an automatic backup variant before applying. Defaults to true.',
+        },
+      },
+      required: ['id'],
+      additionalProperties: false,
+    },
+    output: {
+      schema: {
+        type: 'object',
+        properties: {
+          ok: { type: 'boolean' },
+          appliedId: { type: 'string' },
+          appliedName: { type: 'string' },
+          backupId: { type: 'string' },
+          error: { type: 'string' },
+        },
+        additionalProperties: false,
+      },
+      render(_args, value) {
+        if (!value?.ok) {
+          return text(`HoneyGUI: 采用方案失败——${value?.error ?? '未知错误'}`);
+        }
+        return text(`HoneyGUI: 已采用方案「${value.appliedName}」${value.backupId ? `；采用前的状态已自动存为方案 ${value.backupId}` : ''}`);
+      },
+    },
+    timeoutMs: 120000,
+    async execute(args) {
+      const dir = projectOf(args?.project);
+      // 换了设计，开着的仿真窗口显示的就是旧的了；而且设计器重载后停止按钮会消失，先关掉
+      stopSimulation(dir);
+      const result = applyVariant(dir, String(args?.id ?? ''), { backup: args?.backup !== false });
+      if (!result.ok) {
+        return { ok: false, appliedId: '', appliedName: '', backupId: '', error: result.message };
+      }
+      return {
+        ok: true,
+        appliedId: result.applied.id,
+        appliedName: result.applied.name,
+        backupId: result.backup ? result.backup.id : '',
+      };
+    },
+  }), 'honeygui: variant apply tool');
 }

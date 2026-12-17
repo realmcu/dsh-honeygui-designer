@@ -177,9 +177,42 @@ const binding = (() => {
     return url.toString();
   }
 
+  /**
+   * 设计模式三栏宽度：左栏方案、中间设计器、右栏对话。
+   * 偏好宽度不会被临时变窄的窗口改写，只在这里按可用宽度收紧；窗口太窄时改为单栏切换。
+   * @param {number} width 窗口宽度
+   * @param {{ left?: number, right?: number, variants?: boolean }} preferred 记住的偏好
+   */
+  const DESIGN_LEFT = { min: 200, max: 420, initial: 260 };
+  const DESIGN_RIGHT = { min: 320, max: 720, initial: 420 };
+  const DESIGN_CENTER_MIN = 360;
+  const DESIGN_DIVIDER = 6;
+  function designModeWidths(width, preferred = {}) {
+    const available = Math.max(0, Number(width) || 0);
+    const narrow = available < 960;
+    const showLeft = preferred.variants !== false;
+    const dividers = DESIGN_DIVIDER * (showLeft ? 2 : 1);
+    const clamp = (value, lo, hi) => Math.max(lo, Math.min(hi, value));
+    const leftWanted = clamp(Number(preferred.left) || DESIGN_LEFT.initial, DESIGN_LEFT.min, DESIGN_LEFT.max);
+    const rightWanted = clamp(Number(preferred.right) || DESIGN_RIGHT.initial, DESIGN_RIGHT.min, DESIGN_RIGHT.max);
+    const left = showLeft
+      ? clamp(Math.min(leftWanted, available - DESIGN_RIGHT.min - DESIGN_CENTER_MIN - dividers), DESIGN_LEFT.min, DESIGN_LEFT.max)
+      : 0;
+    const right = clamp(Math.min(rightWanted, available - left - DESIGN_CENTER_MIN - dividers), DESIGN_RIGHT.min, DESIGN_RIGHT.max);
+    return { left, right, narrow, showLeft };
+  }
+
+  /** 设计模式拖动分隔条后的新宽度（左栏向右拖变宽，右栏向左拖变宽） */
+  function designModeResize(side, start, delta) {
+    const limits = side === 'left' ? DESIGN_LEFT : DESIGN_RIGHT;
+    const next = start + (side === 'left' ? delta : -delta);
+    return Math.max(limits.min, Math.min(limits.max, Math.round(next)));
+  }
+
   return {
     normalizePath, samePath, findWorkspace, pickDedicatedSession, projectOfSession, dedicatedPrompt,
     readLocation, writeLocation, applyDesignerMessage, designerUrlFor,
+    designModeWidths, designModeResize, DESIGN_LEFT, DESIGN_RIGHT,
   };
 })();
 // binding-end
@@ -509,6 +542,531 @@ window.__ModuleLoader__.load({
 
     /** iframe 的 contentWindow → 会话 id：postMessage 只告诉我们来源窗口 */
     const frameSessions = new WeakMap();
+    /** 会话 id → 它的设计器 iframe（采用方案后要重载它） */
+    const sessionFrames = new Map();
+
+    // -------------------------------------------------------------------------
+    // 设计模式：参考 dsh-remote 的 IDE 模式。全屏外壳分三栏：
+    //   左栏  方案面板（设计服务 /variants-panel，iframe）
+    //   中间  设计器 —— 就是 DSH 原生右侧面板，整块叠放到这一格
+    //   右栏  对话 —— 就是 DSH 原生的会话界面，整块叠放到这一格
+    // 设计器和对话都不重新实现：外壳只摆格位，把原生节点用 position:fixed 叠上去
+    // （dock），退出时把原来的属性和样式还原。iframe 不会被移动或重建，编辑状态不丢。
+    // -------------------------------------------------------------------------
+
+    const DESIGN_MODE_KEY = 'dsh-honeygui-designer.design-mode';
+    let designMode = (() => {
+      try {
+        const saved = JSON.parse((storage && storage.getItem(DESIGN_MODE_KEY)) || 'null');
+        // 进入状态不跨重启保留：重启后回到普通布局，宽度偏好保留
+        return saved && typeof saved === 'object' ? { ...saved, enabled: false } : { enabled: false };
+      } catch {
+        return { enabled: false };
+      }
+    })();
+    const designModeWatchers = new Set();
+    function setDesignMode(change) {
+      designMode = { ...designMode, ...change };
+      try {
+        storage && storage.setItem(DESIGN_MODE_KEY, JSON.stringify(designMode));
+      } catch {
+        // 存不下只影响宽度记忆
+      }
+      designModeWatchers.forEach(fn => fn());
+    }
+    function useDesignMode() {
+      const [state, setState] = React.useState(designMode);
+      React.useEffect(() => {
+        const update = () => setState(designMode);
+        designModeWatchers.add(update);
+        update();
+        return () => designModeWatchers.delete(update);
+      }, []);
+      return state;
+    }
+
+    const DESIGN_MODE_CSS = `
+[data-hg-design-shell]{position:fixed;inset:var(--dsh-windows-titlebar-height,0px) 0 0;z-index:24;display:flex;flex-direction:column;min-width:0;min-height:0;font-size:12px;
+  background:var(--dsw-alias-bg-base,#fff);color:var(--dsw-alias-label-primary,#222)}
+[data-hg-design-header]{height:38px;min-height:38px;display:flex;align-items:center;gap:8px;padding:0 12px;border-bottom:1px solid var(--dsw-alias-border-l2,#ddd);
+  background:var(--dsw-specific-sidebar-fill,var(--dsw-alias-bg-base,#fff))}
+[data-hg-design-title]{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1;display:flex;align-items:center;gap:6px}
+[data-hg-design-title] small{font-weight:400;color:var(--dsw-alias-label-tertiary,#888)}
+[data-hg-design-header] button{-webkit-app-region:no-drag;font:inherit;font-size:12px;padding:4px 9px;border-radius:6px;cursor:pointer;
+  border:1px solid var(--dsw-alias-border-l2,#ddd);background:transparent;color:inherit;white-space:nowrap}
+[data-hg-design-header] button:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
+[data-hg-design-header] button[aria-pressed=true]{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06));font-weight:600}
+[data-hg-design-body]{flex:1;min-height:0;min-width:0;display:grid}
+[data-hg-design-variants]{min-width:0;min-height:0;display:flex;flex-direction:column;border-right:1px solid var(--dsw-alias-border-l2,#ddd)}
+[data-hg-design-variants] iframe{flex:1;width:100%;border:0;display:block;background:#15181d}
+[data-hg-design-seat]{min-width:0;min-height:0;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden}
+[data-hg-design-placeholder]{max-width:340px;padding:24px;line-height:1.7;text-align:center;color:var(--dsw-alias-label-tertiary,#777)}
+[data-hg-design-placeholder] button{margin-top:10px;font:inherit;padding:5px 12px;border-radius:6px;cursor:pointer;border:1px solid var(--dsw-alias-border-l2,#ddd);background:transparent;color:inherit}
+[data-hg-design-divider]{width:6px;cursor:col-resize;touch-action:none;outline:none;z-index:1;background:var(--dsw-alias-bg-base,#fff)}
+[data-hg-design-divider]:hover,[data-hg-design-divider]:focus-visible{background:var(--dsw-static-blue-500,#3b82f6)}
+[data-hg-design-designer],[data-hg-design-chat]{position:fixed!important;top:var(--hg-design-y)!important;left:var(--hg-design-x)!important;right:auto!important;bottom:auto!important;
+  width:var(--hg-design-w)!important;height:var(--hg-design-h)!important;max-width:none!important;max-height:none!important;margin:0!important;z-index:36!important;
+  box-sizing:border-box!important;background:var(--dsw-alias-bg-base,#fff);border-radius:0!important;overflow:hidden!important;transition:none!important}
+[data-hg-design-designer]{--dsh-sidebar-width:var(--hg-design-w)!important}
+[data-hg-design-designer] [data-sidebar-right-mode],[data-hg-design-designer] [data-sidebar-right-toggle]{display:none!important}
+[data-hg-design-chat]{--dsh-chat-user-width:calc(var(--hg-design-w) - 48px)!important;--dsh-conversation-column-width:var(--hg-design-w)!important;border-left:1px solid var(--dsw-alias-border-l2,#ddd)}
+[data-hg-design-chat] [data-conversation-content]{--dsh-chat-content-width:calc(var(--hg-design-w) - 48px)!important;--dsh-composer-card-max-width:calc(var(--hg-design-w) - 16px)!important}
+[data-hg-design-chat] [data-conversation-header-leading]{display:none!important}
+[data-hg-design-chat] [data-hg-design-toggle]{display:none!important}
+[data-hg-design-designer][data-hg-design-hidden],[data-hg-design-chat][data-hg-design-hidden]{visibility:hidden!important;pointer-events:none!important}
+html[data-platform='darwin'] [data-hg-design-header]{height:48px;min-height:48px;padding-left:88px}
+html[data-platform='darwin'][data-fullscreen] [data-hg-design-header]{height:38px;min-height:38px;padding-left:12px}
+@media(max-width:600px){[data-hg-design-header]{gap:5px;padding:0 6px}[data-hg-design-title] small{display:none}}
+`;
+
+    /**
+     * 把一个原生节点叠放到外壳的格位上；记下原来的属性与样式，dispose 时原样还原。
+     * 节点本身不移动（不 appendChild），React 树和 iframe 都不受影响。
+     */
+    function dockNode(node, kind) {
+      const marker = `data-hg-design-${kind}`;
+      const names = [marker, 'data-hg-design-hidden', 'inert'];
+      const attrs = names.map(name => [name, node.getAttribute(name)]);
+      const vars = ['--hg-design-x', '--hg-design-y', '--hg-design-w', '--hg-design-h'];
+      const values = vars.map(name => [name, node.style.getPropertyValue(name), node.style.getPropertyPriority(name)]);
+      node.setAttribute(marker, '');
+      return {
+        node,
+        position(rect, visible) {
+          node.toggleAttribute('data-hg-design-hidden', !visible);
+          if (visible) {
+            const original = attrs.find(([name]) => name === 'inert')[1];
+            if (original == null) node.removeAttribute('inert');
+            else node.setAttribute('inert', original);
+          } else {
+            node.setAttribute('inert', '');
+          }
+          [rect.left, rect.top, rect.width, rect.height].forEach((value, index) => {
+            const text = `${Math.max(0, value)}px`;
+            if (node.style.getPropertyValue(vars[index]) !== text) node.style.setProperty(vars[index], text);
+          });
+        },
+        dispose() {
+          for (const [name, value] of attrs) {
+            if (value == null) node.removeAttribute(name);
+            else node.setAttribute(name, value);
+          }
+          for (const [name, value, priority] of values) {
+            if (value) node.style.setProperty(name, value, priority);
+            else node.style.removeProperty(name);
+          }
+        },
+      };
+    }
+
+    /**
+     * 把一句话填进当前会话的输入框（不发送），并把光标放到末尾，用户可以先改再发。
+     * 输入框没有公开接口，按会话找到对话里的 textarea，用 execCommand('insertText')
+     * 插入：这样走的是真实的编辑事务，React 能收到 input 事件，撤销也正常。
+     */
+    /** 找当前会话的输入框：设计模式里叠放的对话优先，其次按会话找，最后全页面找 */
+    function findComposer(sessionId) {
+      const roots = [];
+      const docked = document.querySelector('[data-hg-design-chat]');
+      if (docked) roots.push(docked);
+      const content = [...document.querySelectorAll('[data-conversation-content][data-conversation-session]')]
+        .find(node => node.getAttribute('data-conversation-session') === sessionId);
+      if (content) roots.push(content.closest('[data-phase]') || content);
+      roots.push(document);
+      const selector = 'textarea, [contenteditable]:not([contenteditable="false"]), [role="textbox"]';
+      for (const root of roots) {
+        const fields = [...root.querySelectorAll(selector)].filter(node => {
+          if (node.closest('[data-hg-design-variants]') || node.disabled || node.readOnly) return false;
+          // 叠放后的祖先是 position:fixed，offsetParent 不可靠，用实际尺寸判断是否可见
+          const rect = node.getBoundingClientRect();
+          return rect.width > 0 && rect.height > 0;
+        });
+        if (fields.length === 0) continue;
+        // 输入框在对话底部：带「发消息」类占位文字的优先，否则取最靠下的那个
+        const hint = node => `${node.getAttribute('placeholder') || ''} ${node.getAttribute('aria-placeholder') || ''} ${node.getAttribute('data-placeholder') || ''} ${node.getAttribute('aria-label') || ''}`;
+        const labelled = fields.find(node => /消息|任务|message|prompt|ask/i.test(hint(node)));
+        if (labelled) return labelled;
+        return fields.sort((a, b) => b.getBoundingClientRect().bottom - a.getBoundingClientRect().bottom)[0];
+      }
+      return undefined;
+    }
+
+    function composerText(field) {
+      return field.tagName === 'TEXTAREA' || field.tagName === 'INPUT' ? field.value : field.textContent || '';
+    }
+
+    /** 光标放到末尾 */
+    function caretToEnd(field) {
+      if (field.tagName === 'TEXTAREA' || field.tagName === 'INPUT') {
+        field.setSelectionRange(field.value.length, field.value.length);
+        return;
+      }
+      const range = document.createRange();
+      range.selectNodeContents(field);
+      range.collapse(false);
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+    }
+
+    /**
+     * 把一句话填进当前会话的输入框（不发送），光标放到末尾，用户可以先改再发。
+     * 输入框没有公开接口，按页面结构找到它，依次试：
+     *   1. execCommand('insertText') —— 真实的编辑事务，React / 富文本编辑器都能收到；
+     *   2. 模拟一次粘贴 —— 富文本编辑器（Lexical / ProseMirror）会按粘贴处理；
+     *   3. textarea 用原生 setter 写值并补发 input 事件。
+     * 每一步之后都等一下再检查文字是否真的进去了：富文本编辑器拦下输入后，
+     * 下一帧才把内容画进 DOM，马上检查会误判失败，接着再试下一种就会填两遍。
+     * @returns {Promise<{ ok: boolean, reason?: string }>}
+     */
+    async function fillComposer(sessionId, text) {
+      if (!text) return { ok: false, reason: '没有要填的文字' };
+      const field = findComposer(sessionId);
+      if (!field) return { ok: false, reason: '没找到对话输入框' };
+      try {
+        window.focus();
+      } catch {
+        // 焦点在方案栏 iframe 里时先把焦点拿回主页面
+      }
+      field.focus();
+      const before = composerText(field);
+      const insert = before.trim() ? `\n${text}` : text;
+      const probe = text.slice(0, 24);
+      const landed = () => composerText(field).includes(probe);
+      /** 最多等 400ms，看文字是否出现（编辑器异步更新 DOM） */
+      const settled = async () => {
+        const deadline = Date.now() + 400;
+        while (Date.now() < deadline) {
+          if (landed()) return true;
+          await new Promise(resolve => setTimeout(resolve, 40));
+        }
+        return landed();
+      };
+      // 输入框里本来就有这段话（例如重复点按钮）：不再填第二遍
+      if (landed()) return { ok: true };
+
+      caretToEnd(field);
+      try {
+        document.execCommand('insertText', false, insert);
+      } catch {
+        // 不支持就试下一种
+      }
+      if (await settled()) return { ok: true };
+
+      try {
+        const data = new DataTransfer();
+        data.setData('text/plain', insert);
+        caretToEnd(field);
+        field.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+      } catch {
+        // 构造不了 ClipboardEvent 就试下一种
+      }
+      if (await settled()) return { ok: true };
+
+      if (field.tagName === 'TEXTAREA') {
+        const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
+        setter?.call(field, field.value + insert);
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+        if (await settled()) return { ok: true };
+      }
+      console.warn('[honeygui] 填入对话框失败，输入框：', field);
+      return { ok: false, reason: '输入框不接受程序填入' };
+    }
+
+    /** 会话头部的「设计模式」按钮：只在这个会话用过设计器（或会话目录就是工程）时出现 */
+    function DesignModeToggle(ctx) {
+      return function DesignModeToggleButton(props) {
+        const state = useDesignMode();
+        const sessionId = props && props.sessionId ? String(props.sessionId) : currentSessionId(ctx);
+        const supported = !!(ctx.sidebarRight && ctx.sidebarRight.mounted && typeof ctx.sidebarRight.mounted.getSnapshot === 'function');
+        if (!sessionId || !supported) {
+          return null;
+        }
+        const enter = async () => {
+          if (state.enabled) {
+            setDesignMode({ enabled: false });
+            return;
+          }
+          // 先确保这个会话的设计器 tab 开着，再进入外壳
+          const result = await openDesigner(ctx);
+          if (result && result.ok === false) {
+            console.warn('[honeygui] 进入设计模式前打开设计器失败：', result.reason);
+          }
+          setDesignMode({ enabled: true });
+        };
+        return h('button', {
+          type: 'button',
+          'data-hg-design-toggle': '',
+          'aria-pressed': state.enabled,
+          title: '设计模式：左边方案、中间设计器、右边对话',
+          onClick: () => void enter(),
+          style: {
+            display: 'inline-flex', alignItems: 'center', gap: 5, padding: '3px 7px', fontSize: 11, whiteSpace: 'nowrap',
+            border: '1px solid var(--dsw-alias-border-l2,#ddd)', borderRadius: 6, background: 'transparent', color: 'inherit', cursor: 'pointer',
+          },
+        }, h(Glyph, { size: 14 }), '设计模式');
+      };
+    }
+
+    /** 设计模式外壳：在 shell.overlay 里渲染，进入时把原生设计器面板与对话叠放到格位上 */
+    function DesignModeShell(ctx) {
+      return function DesignModeShellView() {
+        const state = useDesignMode();
+        const controller = ctx.sidebarRight;
+        const [sessionId, setSessionId] = React.useState(() => String(controller?.mounted?.getSnapshot?.() || ''));
+        const [width, setWidth] = React.useState(() => (typeof window.innerWidth === 'number' ? window.innerWidth : 1280));
+        const [pane, setPane] = React.useState('designer');
+        const [availability, setAvailability] = React.useState({ chat: true, designer: true });
+        const designerSeat = React.useRef(null);
+        const chatSeat = React.useRef(null);
+        const variantsFrame = React.useRef(null);
+        const dragCleanup = React.useRef(null);
+        const sizes = binding.designModeWidths(width, state);
+        const project = sessionId ? projectOfDesigner(sessionId) : undefined;
+        const active = !!(state.enabled && sessionId && controller);
+
+        // 跟随当前会话与窗口尺寸
+        React.useEffect(() => {
+          const update = () => setSessionId(String(controller?.mounted?.getSnapshot?.() || ''));
+          const unsubscribe = controller?.mounted?.subscribe ? controller.mounted.subscribe(update) : undefined;
+          const adapter = service(ctx, 'uiSession')?.adapter?.current;
+          const unsubscribeSession = adapter && typeof adapter.subscribe === 'function' ? adapter.subscribe(update) : undefined;
+          const onResize = () => setWidth(window.innerWidth);
+          window.addEventListener('resize', onResize);
+          update();
+          return () => {
+            if (typeof unsubscribe === 'function') unsubscribe();
+            if (typeof unsubscribeSession === 'function') unsubscribeSession();
+            window.removeEventListener('resize', onResize);
+            dragCleanup.current?.();
+          };
+        }, [controller]);
+
+        // Esc 退出设计模式（焦点在输入框里时不拦，免得打断输入）
+        React.useEffect(() => {
+          if (!active) return undefined;
+          const onKey = event => {
+            if (event.key !== 'Escape' || event.defaultPrevented) return;
+            const target = event.target;
+            if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
+            setDesignMode({ enabled: false });
+          };
+          window.addEventListener('keydown', onKey);
+          return () => window.removeEventListener('keydown', onKey);
+        }, [active]);
+
+        // 样式只在设计模式里挂
+        React.useEffect(() => {
+          if (!active) return undefined;
+          const node = document.createElement('style');
+          node.setAttribute('data-hg-design-css', '');
+          node.textContent = DESIGN_MODE_CSS;
+          document.head.appendChild(node);
+          return () => node.remove();
+        }, [active]);
+
+        // 方案面板的消息：采用方案后重载设计器；「让 AI 做 3 版」把话填进右边对话框
+        React.useEffect(() => {
+          if (!active) return undefined;
+          const onMessage = event => {
+            const data = event && event.data;
+            if (!data || typeof data.type !== 'string') return;
+            if (!variantsFrame.current || event.source !== variantsFrame.current.contentWindow) return;
+            if (data.type === 'honeygui:compose') {
+              const source = event.source;
+              // 告诉方案栏结果：失败时它会把这段话显示出来，让用户复制
+              const reply = result => {
+                try {
+                  source.postMessage({ type: 'honeygui:compose-result', ...result }, '*');
+                } catch {
+                  // 方案栏已关闭
+                }
+              };
+              fillComposer(sessionId, typeof data.text === 'string' ? data.text : '')
+                .then(reply, error => reply({ ok: false, reason: error && error.message ? String(error.message) : '填入出错' }));
+              return;
+            }
+            if (data.type !== 'honeygui:variant-applied') return;
+            const frame = sessionFrames.get(sessionId);
+            if (frame && frame.isConnected) {
+              try {
+                frame.contentWindow.location.reload();
+              } catch {
+                // 跨源时直接重设 src
+                const src = frame.src;
+                frame.src = 'about:blank';
+                frame.src = src;
+              }
+            }
+          };
+          window.addEventListener('message', onMessage);
+          return () => window.removeEventListener('message', onMessage);
+        }, [active, sessionId]);
+
+        // 把原生设计器面板与对话叠放到格位上
+        React.useEffect(() => {
+          if (!active || !designerSeat.current || !chatSeat.current) return undefined;
+          let stopped = false;
+          let frame = 0;
+          let dockChat = null;
+          let dockDesigner = null;
+          const wasExpanded = typeof controller.isExpanded === 'function' ? controller.isExpanded() : true;
+          if (!wasExpanded && typeof controller.toggleExpanded === 'function') controller.toggleExpanded();
+          const find = (selector, attribute) => [...document.querySelectorAll(selector)].find(node => node.getAttribute(attribute) === sessionId);
+          const update = () => {
+            frame = 0;
+            if (stopped) return;
+            if (!dockChat || !dockChat.node.isConnected) {
+              dockChat?.dispose();
+              const content = find('[data-conversation-content][data-conversation-session]', 'data-conversation-session');
+              const root = content ? content.closest('[data-phase]') : null;
+              dockChat = root ? dockNode(root, 'chat') : null;
+            }
+            if (!dockDesigner || !dockDesigner.node.isConnected) {
+              dockDesigner?.dispose();
+              const panel = find('[data-sidebar-right-panel][data-sidebar-right-session]', 'data-sidebar-right-session');
+              dockDesigner = panel ? dockNode(panel, 'designer') : null;
+            }
+            const chatRect = chatSeat.current?.getBoundingClientRect();
+            const designerRect = designerSeat.current?.getBoundingClientRect();
+            if (dockChat && chatRect) dockChat.position(chatRect, chatRect.width > 0 && chatRect.height > 0);
+            if (dockDesigner && designerRect) dockDesigner.position(designerRect, designerRect.width > 0 && designerRect.height > 0);
+            const chat = !!dockChat;
+            const designer = !!dockDesigner && dockDesigner.node.getAttribute('aria-hidden') !== 'true';
+            setAvailability(old => (old.chat === chat && old.designer === designer ? old : { chat, designer }));
+          };
+          const schedule = () => {
+            if (!stopped && !frame) frame = window.requestAnimationFrame(update);
+          };
+          const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(schedule) : null;
+          observer?.observe(designerSeat.current);
+          observer?.observe(chatSeat.current);
+          // 切会话时 React 会替换节点：只观察子节点增删（不观察文本，流式输出不触发）
+          const mutations = typeof MutationObserver === 'function' ? new MutationObserver(schedule) : null;
+          mutations?.observe(document.body, { childList: true, subtree: true });
+          const unsubscribeTabs = controller.openTabs?.subscribe?.(schedule);
+          window.addEventListener('resize', schedule);
+          update();
+          return () => {
+            stopped = true;
+            if (frame) window.cancelAnimationFrame(frame);
+            observer?.disconnect();
+            mutations?.disconnect();
+            if (typeof unsubscribeTabs === 'function') unsubscribeTabs();
+            window.removeEventListener('resize', schedule);
+            dockChat?.dispose();
+            dockDesigner?.dispose();
+            if (!wasExpanded && controller.mounted?.getSnapshot?.() === sessionId && controller.isExpanded?.()) controller.toggleExpanded?.();
+          };
+        }, [active, sessionId, controller, pane, sizes.narrow, sizes.showLeft]);
+
+        if (!active) {
+          return null;
+        }
+
+        const divider = side => h('div', {
+          key: `divider-${side}`,
+          role: 'separator',
+          tabIndex: 0,
+          'aria-orientation': 'vertical',
+          'aria-label': side === 'left' ? '调整方案栏宽度' : '调整对话栏宽度',
+          'data-hg-design-divider': side,
+          onDoubleClick: () => setDesignMode({ [side]: side === 'left' ? binding.DESIGN_LEFT.initial : binding.DESIGN_RIGHT.initial }),
+          onKeyDown: event => {
+            if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+            event.preventDefault();
+            setDesignMode({ [side]: binding.designModeResize(side, sizes[side], event.key === 'ArrowLeft' ? -16 : 16) });
+          },
+          onPointerDown: event => {
+            if (event.button !== 0) return;
+            event.preventDefault();
+            dragCleanup.current?.();
+            const start = event.clientX;
+            const initial = sizes[side];
+            const move = e => setDesignMode({ [side]: binding.designModeResize(side, initial, e.clientX - start) });
+            const end = () => {
+              window.removeEventListener('pointermove', move);
+              window.removeEventListener('pointerup', end);
+              window.removeEventListener('pointercancel', end);
+              dragCleanup.current = null;
+            };
+            dragCleanup.current = end;
+            window.addEventListener('pointermove', move);
+            window.addEventListener('pointerup', end);
+            window.addEventListener('pointercancel', end);
+          },
+        });
+
+        const showLeft = sizes.showLeft && (!sizes.narrow || pane === 'variants');
+        const columns = sizes.narrow
+          ? 'minmax(0,1fr)'
+          : sizes.showLeft
+            ? `${sizes.left}px 6px minmax(360px,1fr) 6px ${sizes.right}px`
+            : `minmax(360px,1fr) 6px ${sizes.right}px`;
+        const projectName = project ? String(project).split(/[\\/]+/).filter(Boolean).pop() : '';
+        const variantsSrc = serviceUrl && project ? (() => {
+          try {
+            const url = new URL('/variants-panel', serviceUrl);
+            url.searchParams.set('ws', project);
+            return url.toString();
+          } catch {
+            return null;
+          }
+        })() : null;
+        const button = (label, onClick, extra = {}) => h('button', { type: 'button', onClick, ...extra }, label);
+
+        return h('section', { 'data-hg-design-shell': sessionId, 'aria-label': '设计模式' },
+          h('header', { 'data-hg-design-header': '' },
+            h('span', { 'data-hg-design-title': '', title: project || '' },
+              h(Glyph, { size: 15 }), 'HoneyDesigner',
+              projectName ? h('small', null, `· ${projectName}`) : null),
+            sizes.narrow
+              ? h('nav', { style: { display: 'flex', gap: 3 } },
+                [['variants', '方案'], ['designer', '设计器'], ['chat', '对话']]
+                  .filter(([key]) => key !== 'variants' || sizes.showLeft)
+                  .map(([key, label]) => button(label, () => setPane(key), { key, 'aria-pressed': pane === key })))
+              : null,
+            button(sizes.showLeft ? '隐藏方案栏' : '显示方案栏', () => setDesignMode({ variants: !sizes.showLeft }), {
+              title: '方案栏：保存当前设计为一版、对比缩略图、一键采用',
+              'aria-pressed': sizes.showLeft,
+            }),
+            button('返回普通模式', () => setDesignMode({ enabled: false }), { title: '退出设计模式（Esc）' })),
+          h('div', { 'data-hg-design-body': '', style: { gridTemplateColumns: columns } },
+            sizes.showLeft
+              ? h('aside', {
+                'data-hg-design-variants': '',
+                'aria-label': '方案',
+                style: { display: showLeft ? undefined : 'none' },
+              },
+              variantsSrc
+                ? h('iframe', { ref: variantsFrame, src: variantsSrc, title: '方案', allow: 'clipboard-write' })
+                : h('div', { 'data-hg-design-placeholder': '' }, '设计器里打开工程后，这里管理它的方案。'))
+              : null,
+            sizes.narrow || !sizes.showLeft ? null : divider('left'),
+            h('main', {
+              ref: designerSeat,
+              'data-hg-design-seat': 'designer',
+              style: { display: sizes.narrow && pane !== 'designer' ? 'none' : undefined },
+            },
+            h('div', { 'data-hg-design-placeholder': '' },
+              availability.designer ? '正在打开设计器…' : '设计器面板没有展开。',
+              availability.designer ? null : h('button', {
+                type: 'button',
+                onClick: () => {
+                  if (!controller.isExpanded?.()) controller.toggleExpanded?.();
+                  void openDesigner(ctx);
+                },
+              }, '打开设计器'))),
+            sizes.narrow ? null : divider('right'),
+            h('aside', {
+              ref: chatSeat,
+              'data-hg-design-seat': 'chat',
+              'aria-label': '对话',
+              style: { display: sizes.narrow && pane !== 'chat' ? 'none' : undefined },
+            },
+            availability.chat ? null : h('p', { 'data-hg-design-placeholder': '' }, '对话界面还没准备好，切换一下会话再试。'))));
+      };
+    }
 
     return {
       inject: ['slots', 'sidebarRight', 'sidebarRightTabs', 'layout'],
@@ -575,6 +1133,15 @@ window.__ModuleLoader__.load({
             frameRef.current = element;
             if (element && element.contentWindow && sessionId) {
               frameSessions.set(element.contentWindow, sessionId);
+            }
+            // 设计模式采用方案后按会话找到这个 iframe 重载
+            if (element && sessionId) {
+              sessionFrames.set(sessionId, element);
+            }
+          }, [sessionId]);
+          React.useEffect(() => () => {
+            if (sessionFrames.get(sessionId) === frameRef.current) {
+              sessionFrames.delete(sessionId);
             }
           }, [sessionId]);
           if (!src) {
@@ -709,6 +1276,22 @@ window.__ModuleLoader__.load({
           name: 'main',
           key: 'honeygui-designer',
         }, OpenPanel)), 'honeygui: opener panel');
+
+        // 设计模式：会话头部的切换按钮 + 全屏外壳（左方案 / 中设计器 / 右对话）
+        ctx.effect(() => ctx.slots.inject('conversation.session.header.actions', () => ctx.slots.register({
+          name: 'conversation.session.header.actions',
+          id: 'honeygui-design-mode-toggle',
+          order: 45,
+        }, DesignModeToggle(ctx))), 'honeygui: design mode toggle');
+        ctx.effect(() => ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+          name: 'shell.overlay',
+          id: 'honeygui-design-mode-shell',
+          order: 12,
+        }, DesignModeShell(ctx))), 'honeygui: design mode shell');
+        // 卸载插件时退出设计模式，别把原生节点留在叠放状态
+        ctx.effect(() => () => {
+          if (designMode.enabled) setDesignMode({ enabled: false });
+        }, 'honeygui: design mode reset');
 
         // 插件详情页入口
         ctx.effect(() => ctx.slots.inject('plugins.detail.actions', () => ctx.slots.register({

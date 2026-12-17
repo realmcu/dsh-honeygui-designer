@@ -13,10 +13,11 @@ npm 包名 `dsh-honeygui-designer`，走 DSH 插件市场索引分发（git 来�
 
 | 部分 | 文件 | 作用 |
 |---|---|---|
-| Host 半边 | `index.js`、`server/server.mjs` | 起本机服务（默认 `127.0.0.1:39300`），提供设计器静态站点与工程文件 API；注册 `honeygui_validate` / `honeygui_codegen` / `honeygui_build` / `honeygui_selection` |
+| Host 半边 | `index.js`、`server/server.mjs` | 起本机服务（默认 `127.0.0.1:39300`），提供设计器静态站点与工程文件 API；注册 `honeygui_validate` / `honeygui_codegen` / `honeygui_build` / `honeygui_selection` 与三个方案工具 |
+| 方案 | `server/variants.mjs`、`server/variants-panel.html` | 方案快照的保存 / 列出 / 采用 / 删除，以及设计模式左栏的方案面板页 |
 | 编译工具链 | `lib/sim`（约 17MB） | `win32_sim` 脚手架、引擎头文件与预编译库；`honeygui_build` 编译时传给引擎（`--lib-sim`），本机仍需装 scons + gcc |
-| Client 半边 | `client.js` | 侧栏脚部图标 + 插件页「打开设计器」按钮，让右侧面板加载设计器；每会话一个设计器与工程的专属会话 |
-| 单测 | `tests/` | 工程 ↔ 会话关联规则、工程目录解析、面板新建工程：`npm test` |
+| Client 半边 | `client.js` | 侧栏脚部图标 + 插件页「打开设计器」按钮，让右侧面板加载设计器；每会话一个设计器与工程的专属会话；会话头部「设计模式」三栏外壳 |
+| 单测 | `tests/` | 工程 ↔ 会话关联规则、工程目录解析、面板新建工程、方案、设计模式：`npm test` |
 | 设计器 | `web/` | HoneyDesigner 主仓 `npm run build:web` 的产物副本（由 `npm run build` 同步，随版本提交入库；默认不含浏览器内编译工具链，见「构建」） |
 | 无头引擎 | `engine/generate.mjs` | HoneyDesigner 主仓 `npm run build:generate-tool` 的产物副本（同上） |
 | 市场索引 | `scripts/market-index.mjs` | 生成 DSH 插件市场索引（format 1） |
@@ -174,6 +175,35 @@ DSH 重启后同一会话的设计器回到原来的工程和文件。面板里�
 重命名会话，插件都会照此判断。想换一个会话负责这个工程，把它置顶即可；归档后再打开设计器
 会新建一个。
 
+### 设计模式
+
+会话头部的 **设计模式** 按钮进入三栏布局（参考 dsh-remote 的 IDE 模式），**返回普通模式**（或 Esc）退出：
+
+| 左栏 | 中间 | 右栏 |
+|---|---|---|
+| 方案：保存当前设计为一版、线框缩略图、一键采用 | 设计器（就是右侧面板里那个，整块叠放过来） | 对话（DSH 原生会话界面，整块叠放过来） |
+
+设计器和对话都不重新实现：外壳只摆格位，把原生节点用 `position: fixed` 叠上去，退出时原样
+还原，所以 iframe 不重建、编辑状态和对话都不丢。分隔条可拖动（双击恢复默认），宽度记在
+`localStorage`；方案栏可以隐藏；窗口窄于 960px 时改为单栏切换（方案 / 设计器 / 对话）。
+
+### 方案管理
+
+一个方案 = 工程界面相关文件的一份快照，存在工程目录的 `.honeygui/variants/<id>/` 下
+（`ui/`、`i18n/`、`assets/`、`project.json`、`styles.json`；`src/`、`build/` 是生成物，不进快照）。
+
+- **保存**：方案栏填名称点保存，或对 AI 说「把现在这版存一下」。
+- **切换 / 对比**：**点方案卡片就切换**，设计器自动重新加载这一版；在几张卡片之间来回点就能对比真实效果，
+  正在用的那张标「当前」。`ui/`、`i18n/` 整体换成快照内容，`assets/` 只补不删。设计器有未保存改动时不让切换（先 Ctrl+S）。
+- **备份**：当前设计还没存成任何方案时，切换前自动备份一版，所以不会丢东西；已经存过（例如在方案之间来回切）就不备份。
+  自动备份只保留最近 5 个，底部「清理自动备份」可以一键删掉（正在用的那份保留）；手动和 AI 存的方案从不自动删。
+- **让 AI 出几版**：方案栏选数量、可选填方向，点「填到对话框」。提示词按工程生成：带上屏幕分辨率、像素格式、入口页，
+  并按识别到的设备类型（手表、仪表盘、耳机、聊天机器人、电子胸牌）给出该场景的设计要点；认不出就让 AI 先看页面用途。
+  AI 每改完一版就存一版，回到基线再改下一版，不用回退重写。
+
+方案栏是设计服务提供的 `/variants-panel` 页面，和 `/api/variants` 同源；设计服务不开 CORS，
+并拒绝浏览器标记为跨站的写请求（防止别的网页借本机端口改工程文件）。
+
 ## 工具
 
 | 工具 | 作用 |
@@ -182,6 +212,9 @@ DSH 重启后同一会话的设计器回到原来的工程和文件。面板里�
 | `honeygui_codegen` | 按 HML 生成 `src/` 下的 C 代码，并转换 `assets/`、打包 romfs（`assets: false` 只生成代码） |
 | `honeygui_build` | 调用本机 SCons + gcc/g++ 编译，产出仿真可执行文件（需要 PATH 上有 `scons` 与 `gcc`） |
 | `honeygui_selection` | 读面板里的实时选区（文件、选中控件的 id/类型/父级/坐标、是否有未保存改动） |
+| `honeygui_variant_save` | 把当前工程存成一个命名方案（快照） |
+| `honeygui_variant_list` | 列出工程的全部方案（最新在前） |
+| `honeygui_variant_apply` | 采用某个方案：写回快照，采用前自动备份当前状态 |
 
 `project` 参数缺省用解析到的工程目录。`honeygui_build` 用包里自带的 `lib/sim`
 （`win32_sim` 脚手架 + 头文件 + 预编译库）加本机编译器，走的是和 VS Code 扩展
@@ -200,4 +233,5 @@ DSH 重启后同一会话的设计器回到原来的工程和文件。面板里�
 工程文件 API（`/api/project`、`/api/file`、`/api/files`、`/api/events`）的回写规则见主仓的
 [开发指南](https://github.com/realmcu/HoneyDesigner/blob/master/docs/开发指南.md)「浏览器版 / 远端工程与面板模式」；
 插件另外提供 `/api/selection`（设计器上报选区）、`/api/simulate`（宿主编译与启动仿真）、
-`/api/browse`（面板里选文件夹）与 `/api/create-project`（面板里新建工程）。
+`/api/browse`（面板里选文件夹）、`/api/create-project`（面板里新建工程）、`/api/convert`（转换资源）、
+`/api/check-projects`（最近工程去掉已删除的）与 `/api/variants*`（方案）。

@@ -15,10 +15,20 @@
  *   GET  /api/events?ws=       SSE：ui/、project.json 等变更通知
  *   GET  /api/browse?path=     列目录（面板里的「打开本地文件夹」与新建工程选位置）
  *   POST /api/create-project   新建工程（{ parent, name, files }，只建新文件夹，不覆盖）
+ *   POST /api/simulate/stop?ws=  停止仿真：关掉仿真窗口，编译中则编完不启动
  *   POST /api/check-projects   最近工程里哪些目录已不存在（{ paths } → { missing }）
  *   POST /api/convert?ws=      转换资源（assets/ → build/，打包 romfs；不生成代码、不编译）
+ *   GET  /api/variants?ws=     方案列表（.honeygui/variants 下的快照）
+ *   POST /api/variants?ws=     保存当前状态为方案（{ name, note, source, basedOn }）
+ *   POST /api/variants/apply?ws=  采用方案（{ id, backup }：先自动备份当前状态，再写回快照）
+ *   POST /api/variants/delete?ws= 删除方案（{ id }）
+ *   POST /api/variants/clean?ws=  清理自动备份（和当前设计一样的那份保留）
+ *   POST /api/variants/compare/{start|preview|keep|cancel}?ws=  对比：预览方案，最后用这一版或放弃回到起点
+ *   GET  /api/variants/hml?ws=&id=  方案入口 HML 原文（缩略图用）
+ *   GET  /variants-panel?ws=   设计模式左栏的方案面板页
  *
  * 只监听 127.0.0.1；除 browse / create-project 外，所有路径都必须落在 ws 指定的工程目录内。
+ * 浏览器标记为跨站的写请求一律拒绝（见 isCrossSiteWrite）。
  *
  * 两种用法：
  *   node server.mjs --workspace D:/proj/watch     （命令行，独立运行）
@@ -29,13 +39,19 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  listVariants, saveVariant, applyVariant, deleteVariant, readVariantHml, cleanAutoBackups,
+  readCompare, startCompare, previewVariant, keepCompare, cancelCompare,
+} from './variants.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_DIST = path.resolve(HERE, '..', 'web');
+/** 设计模式左栏的方案面板（纯 HTML，随插件分发） */
+const VARIANTS_PANEL = path.join(HERE, 'variants-panel.html');
 const DEFAULT_PORT = Number(process.env.PORT || 39300);
 
 /** 与浏览器版 projectStore 保持一致：这些目录不读入内存 */
-const SKIPPED_DIRECTORIES = new Set(['.git', 'node_modules', 'build', 'out', 'dist', '.vscode', '__pycache__']);
+const SKIPPED_DIRECTORIES = new Set(['.git', 'node_modules', 'build', 'out', 'dist', '.vscode', '__pycache__', '.honeygui']);
 const MAX_FILE_BYTES = 64 * 1024 * 1024;
 /**
  * 回写白名单：设计器自己会改的那几类位置。
@@ -311,35 +327,111 @@ function serveStatic(req, res, url) {
 // SSE 变更通知
 // ---------------------------------------------------------------------------
 
+/**
+ * 浏览器对同一个 host:port 最多开 6 条 HTTP/1.1 连接。每个设计器 iframe（DSH 里每个会话
+ * 一个，切走后仍保留）都开一条 /api/events 长连接，开满 6 条后，其余请求——快速预览拉文件、
+ * 停止仿真、方案栏——全都排队等不到，表现为「编译很久」「停不下来」「读取方案失败」。
+ *
+ * 所以全服务同时只保留 MAX_EVENT_STREAMS 条事件流：来了新的就关掉最旧的（新的就是用户刚
+ * 打开或刚重载的那个设计器），并让被关掉的一方隔 EVICTED_RETRY_MS 再重连。重连时带上
+ * Last-Event-ID，服务把这期间漏掉的变更补发给它，所以不丢变更。
+ */
+const MAX_EVENT_STREAMS = 2;
+const STREAM_RETRY_MS = 1000;
+const EVICTED_RETRY_MS = 60000;
+/** 每个工程最近的变更记录（补发用）：保留最近 CHANGE_LOG_SIZE 批 */
+const CHANGE_LOG_SIZE = 200;
+/** 工程没人订阅后，监听再保留多久（期间的变更照样记下，供重连补发） */
+const WATCH_LINGER_MS = 5 * 60 * 1000;
+/** 当前打开的事件流，按打开先后排列（最旧的在前） */
+const openStreams = [];
+
 const watchers = new Map();
 function watchWorkspace(root) {
   const existing = watchers.get(root);
-  if (existing) return existing;
+  if (existing) {
+    clearTimeout(existing.lingerTimer);
+    return existing;
+  }
   const clients = new Set();
+  /** 变更记录：[{ id, paths }]，id 递增 */
+  const log = [];
+  let nextId = 1;
   let timer;
   const pending = new Set();
+  const send = (client, entry) => {
+    try {
+      if (client.destroyed || client.writableEnded) {
+        clients.delete(client);
+        return;
+      }
+      client.write(`id: ${entry.id}\ndata: ${JSON.stringify({ paths: entry.paths })}\n\n`);
+    } catch {
+      // 设计器刚重载时旧连接可能已断：写失败就把它移出，不能让异常冒出去
+      clients.delete(client);
+    }
+  };
   const notify = relative => {
     pending.add(relative);
     clearTimeout(timer);
     timer = setTimeout(() => {
-      const payload = JSON.stringify({ paths: [...pending] });
+      const entry = { id: nextId++, paths: [...pending] };
       pending.clear();
-      for (const client of clients) client.write(`data: ${payload}\n\n`);
+      log.push(entry);
+      if (log.length > CHANGE_LOG_SIZE) log.splice(0, log.length - CHANGE_LOG_SIZE);
+      for (const client of [...clients]) send(client, entry);
     }, 120);
   };
+  /**
+   * 重连补发：把 lastId 之后的变更合并成一条发给它。
+   * lastId 比记录还旧（太久没连上）时补发记录里的全部路径；比当前还新（服务重启过）时不补。
+   */
+  const replay = (client, lastId) => {
+    if (!Number.isInteger(lastId) || lastId <= 0) return;
+    const missed = log.filter(entry => entry.id > lastId);
+    if (missed.length === 0) return;
+    const paths = [...new Set(missed.flatMap(entry => entry.paths))];
+    send(client, { id: missed[missed.length - 1].id, paths });
+  };
   let watcher;
-  try {
-    watcher = fs.watch(root, { recursive: true }, (_event, filename) => {
-      if (!filename) return;
-      const relative = String(filename).replace(/\\/g, '/');
-      if (relative.split('/').some(segment => SKIPPED_DIRECTORIES.has(segment))) return;
-      if (!/\.(hml|json|txt|md|csv|xml)$/i.test(relative)) return;
-      notify(relative);
-    });
-  } catch (error) {
-    console.warn(`[watch] ${root}: ${error.message}`);
-  }
-  const handle = { clients, close: () => { watcher?.close(); watchers.delete(root); } };
+  let closed = false;
+  const open = () => {
+    try {
+      watcher = fs.watch(root, { recursive: true }, (_event, filename) => {
+        if (!filename) return;
+        const relative = String(filename).replace(/\\/g, '/');
+        if (relative.split('/').some(segment => SKIPPED_DIRECTORIES.has(segment))) return;
+        if (!/\.(hml|json|txt|md|csv|xml)$/i.test(relative)) return;
+        notify(relative);
+      });
+      // 必须挂 error：采用方案会整体删掉再重建 ui/ 等目录，Windows 上监听可能因此报错，
+      // 没人接的 'error' 事件会直接抛出、拖垮整个插件进程（之后所有请求都没有响应）。
+      // 出错就关掉、过一会儿重新监听。
+      watcher.on('error', error => {
+        console.warn(`[watch] ${root}: ${error && error.message ? error.message : error}; reopening`);
+        try { watcher.close(); } catch { /* 已关闭 */ }
+        if (!closed) setTimeout(() => { if (!closed) open(); }, 500);
+      });
+    } catch (error) {
+      console.warn(`[watch] ${root}: ${error.message}`);
+    }
+  };
+  open();
+  const handle = {
+    clients,
+    replay,
+    lingerTimer: undefined,
+    get lastId() { return nextId - 1; },
+    close: () => { closed = true; clearTimeout(handle.lingerTimer); watcher?.close(); watchers.delete(root); },
+    /** 没人订阅了：监听再留一会儿，期间的变更记下来，被挤掉的设计器重连时能补上 */
+    release: () => {
+      clearTimeout(handle.lingerTimer);
+      handle.lingerTimer = setTimeout(() => {
+        if (clients.size === 0) handle.close();
+      }, WATCH_LINGER_MS);
+      handle.lingerTimer.unref?.();
+    },
+  };
   watchers.set(root, handle);
   return handle;
 }
@@ -350,15 +442,53 @@ function openEvents(req, res, root) {
     'Cache-Control': 'no-store',
     Connection: 'keep-alive',
   });
-  res.write('retry: 1000\n\n');
+  res.write(`retry: ${STREAM_RETRY_MS}\n\n`);
   const handle = watchWorkspace(root);
   handle.clients.add(res);
-  const keepAlive = setInterval(() => res.write(': ping\n\n'), 25000);
-  req.on('close', () => {
+  // 重连时补发断开期间的变更；首次连接没有 Last-Event-ID，告诉它当前的序号
+  const lastEventId = Number(req.headers['last-event-id']);
+  if (Number.isInteger(lastEventId) && lastEventId > 0) {
+    handle.replay(res, lastEventId);
+  } else if (handle.lastId > 0) {
+    res.write(`id: ${handle.lastId}\n\n`);
+  }
+  let ended = false;
+  let keepAlive;
+  const stream = {};
+  const end = () => {
+    if (ended) return;
+    ended = true;
     clearInterval(keepAlive);
+    const index = openStreams.indexOf(stream);
+    if (index >= 0) openStreams.splice(index, 1);
     handle.clients.delete(res);
-    if (handle.clients.size === 0) handle.close();
-  });
+    if (handle.clients.size === 0) handle.release();
+  };
+  /** 让出连接：告诉浏览器隔一阵再连，然后关闭 */
+  stream.evict = () => {
+    try {
+      res.write(`retry: ${EVICTED_RETRY_MS}\n\n`);
+      res.end();
+    } catch {
+      // 已断开
+    }
+    end();
+  };
+  keepAlive = setInterval(() => {
+    try {
+      res.write(': ping\n\n');
+    } catch {
+      end();
+    }
+  }, 25000);
+  req.on('close', end);
+  // 写到已断开的连接会在 res 上报 error；必须接住，否则拖垮整个服务
+  res.on('error', end);
+  // 超过上限：关掉最旧的几条（它们属于切走的会话或重载前的页面）
+  openStreams.push(stream);
+  while (openStreams.length > MAX_EVENT_STREAMS) {
+    openStreams[0].evict();
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -376,10 +506,50 @@ async function readBody(req, limit = 64 * 1024 * 1024) {
   return Buffer.concat(chunks).toString('utf8');
 }
 
+/** 关掉工程的仿真窗口（宿主提供停止能力时）；切换方案前调用，失败不影响切换 */
+function stopHostedSimulation(ws) {
+  try {
+    if (state.simulation && typeof state.simulation.stop === 'function') state.simulation.stop(ws);
+  } catch {
+    // 关不掉也继续切换
+  }
+}
+
+/**
+ * 跨站写请求拦截：服务只监听 127.0.0.1，但用户浏览器里任何网页都能对它发
+ * 「简单请求」（text/plain 的 POST 不需要 CORS 预检），借此改写工程文件或采用方案。
+ * 设计器页面与 API 同源，浏览器会标 Sec-Fetch-Site: same-origin、Origin 与 Host 一致；
+ * 命令行 / 测试（node fetch、curl）不带这两个头，照常放行。
+ * @returns {boolean} true 表示应拒绝
+ */
+export function isCrossSiteWrite(req) {
+  if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return false;
+  const header = name => {
+    const value = req.headers[name];
+    return typeof value === 'string' ? value : Array.isArray(value) ? value[0] : undefined;
+  };
+  const site = header('sec-fetch-site');
+  if (site !== undefined && site !== 'same-origin' && site !== 'none') return true;
+  const origin = header('origin');
+  if (origin !== undefined) {
+    const host = header('host');
+    try {
+      return !host || new URL(origin).host !== host;
+    } catch {
+      return true;
+    }
+  }
+  return false;
+}
+
 function createHandler() {
   return async (req, res) => {
     const url = new URL(req.url || '/', 'http://127.0.0.1');
     const ws = workspaceOrDefault(url.searchParams.get('ws'));
+
+    if (url.pathname.startsWith('/api/') && isCrossSiteWrite(req)) {
+      return fail(res, 403, 'CROSS_SITE', 'cross-site write requests are not allowed');
+    }
 
     try {
       if (url.pathname === '/api/health') {
@@ -539,6 +709,90 @@ function createHandler() {
         return json(res, converted && converted.ok ? 200 : 500, converted);
       }
 
+      // 方案（variants）：工程快照的保存、列表、采用、删除。快照存在 <ws>/.honeygui/variants 下
+      if (url.pathname === '/api/variants' && req.method === 'GET') {
+        return json(res, 200, { ok: true, variants: listVariants(ws), compare: readCompare(ws) });
+      }
+
+      // 对比：开始（记下起点）、预览某个方案、用这一版、放弃（回到起点）
+      if (url.pathname.startsWith('/api/variants/compare/') && req.method === 'POST') {
+        const action = url.pathname.slice('/api/variants/compare/'.length);
+        const body = JSON.parse((await readBody(req)) || '{}');
+        // 预览 / 放弃会改写工程、重载设计器：重载后页面不记得有仿真在跑，停止按钮跟着没了，
+        // 窗口却还开着、显示的是旧设计。所以改写前先把这个工程的仿真窗口关掉
+        if (action === 'preview' || action === 'cancel') stopHostedSimulation(ws);
+        let result;
+        try {
+          if (action === 'start') result = startCompare(ws);
+          else if (action === 'preview') result = previewVariant(ws, String(body.id || ''));
+          else if (action === 'keep') result = keepCompare(ws);
+          else if (action === 'cancel') result = cancelCompare(ws);
+          else return fail(res, 404, 'UNKNOWN_ENDPOINT', url.pathname);
+        } catch (error) {
+          return fail(res, 500, 'COMPARE_FAILED', error instanceof Error ? error.message : String(error));
+        }
+        if (!result.ok) return fail(res, result.code === 'VARIANT_NOT_FOUND' ? 404 : 409, result.code, result.message);
+        return json(res, 200, result);
+      }
+
+      if (url.pathname === '/api/variants' && req.method === 'POST') {
+        const body = JSON.parse((await readBody(req)) || '{}');
+        try {
+          const variant = saveVariant(ws, {
+            name: body.name,
+            note: body.note,
+            source: body.source,
+            basedOn: body.basedOn,
+          });
+          return json(res, 200, { ok: true, variant });
+        } catch (error) {
+          return fail(res, 500, 'SAVE_FAILED', error instanceof Error ? error.message : String(error));
+        }
+      }
+
+      if (url.pathname === '/api/variants/apply' && req.method === 'POST') {
+        const body = JSON.parse((await readBody(req)) || '{}');
+        stopHostedSimulation(ws);
+        try {
+          const result = applyVariant(ws, String(body.id || ''), { backup: body.backup !== false });
+          if (!result.ok) {
+            return fail(res, result.code === 'VARIANT_NOT_FOUND' ? 404 : 409, result.code, result.message);
+          }
+          return json(res, 200, result);
+        } catch (error) {
+          return fail(res, 500, 'APPLY_FAILED', error instanceof Error ? error.message : String(error));
+        }
+      }
+
+      if (url.pathname === '/api/variants/delete' && req.method === 'POST') {
+        const body = JSON.parse((await readBody(req)) || '{}');
+        const result = deleteVariant(ws, String(body.id || ''));
+        if (!result.ok) {
+          return fail(res, 404, result.code, result.message);
+        }
+        return json(res, 200, result);
+      }
+
+      if (url.pathname === '/api/variants/clean' && req.method === 'POST') {
+        return json(res, 200, cleanAutoBackups(ws));
+      }
+
+      if (url.pathname === '/api/variants/hml' && req.method === 'GET') {
+        const result = readVariantHml(ws, String(url.searchParams.get('id') || ''));
+        if (!result.ok) {
+          return fail(res, result.code === 'VARIANT_NOT_FOUND' ? 404 : 409, result.code, result.message);
+        }
+        return json(res, 200, result);
+      }
+
+      // 面板点「停止」：关掉仿真窗口（gui.exe）；还在编译时编完也不再启动
+      if (url.pathname === '/api/simulate/stop' && req.method === 'POST') {
+        if (!state.simulation || typeof state.simulation.stop !== 'function') {
+          return fail(res, 501, 'NO_SIMULATOR', 'this host does not provide compilation');
+        }
+        return json(res, 200, state.simulation.stop(ws));
+      }
+
       // 编译完成后再单独请求启动：面板点「停止」时不再调它，就不会有窗口冒出来
       if (url.pathname === '/api/simulate/launch' && req.method === 'POST') {
         if (!state.simulation || typeof state.simulation.launch !== 'function') {
@@ -588,6 +842,12 @@ function createHandler() {
 
       if (req.method !== 'GET' && req.method !== 'HEAD') {
         return fail(res, 405, 'METHOD_NOT_ALLOWED', req.method || 'GET');
+      }
+      // 设计模式左栏的方案面板：和 /api/variants 同源，不依赖设计器构建产物
+      if (url.pathname === '/variants-panel') {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+        if (req.method === 'HEAD') return res.end();
+        return fs.createReadStream(VARIANTS_PANEL).pipe(res);
       }
       return serveStatic(req, res, url.pathname);
     } catch (error) {
