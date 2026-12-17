@@ -369,7 +369,7 @@
       info.querySelector('.meta').textContent = `${fmtTime(v.createdAt)} · ${v.files} 个文件 · ${fmtBytes(v.bytes)}`;
       card.appendChild(info);
 
-      if (pending && pending.id === v.id) {
+      if (pending && pending.id === v.id && pending.kind === 'delete') {
         // 只有删除要确认；切换随时能切回来，不用确认
         const box = document.createElement('div');
         box.className = 'confirm';
@@ -386,6 +386,30 @@
         ok.textContent = busy ? '正在删除…' : '删除';
         ok.disabled = busy;
         ok.onclick = () => deleteVariant(v);
+        actions.append(cancel, ok);
+        box.append(text, actions);
+        card.appendChild(box);
+      } else if (pending && pending.id === v.id && pending.kind === 'discard') {
+        // 设计器有未保存改动：切走会丢掉它们，明确问一次，不让切换变成死路
+        const box = document.createElement('div');
+        box.className = 'confirm';
+        const text = document.createElement('p');
+        text.textContent = `设计器里有未保存的改动。预览「${v.name}」会丢弃这些改动；想保留就先在设计器里保存（Ctrl+S）。`;
+        const actions = document.createElement('div');
+        actions.className = 'actions';
+        actions.style.padding = '0';
+        const cancel = document.createElement('button');
+        cancel.textContent = '取消';
+        cancel.onclick = () => {
+          pending = null;
+          setStatus('已取消切换。设计器里的改动还在，保存（Ctrl+S）后就能继续对比。');
+          render();
+        };
+        const ok = document.createElement('button');
+        ok.className = 'primary';
+        ok.textContent = busy ? '正在打开…' : '丢弃改动并预览';
+        ok.disabled = busy;
+        ok.onclick = () => { pending = null; void switchTo(v, { force: true }); };
         actions.append(cancel, ok);
         box.append(text, actions);
         card.appendChild(box);
@@ -428,7 +452,7 @@
       const next = body.selection ? body.selection.dirty === true : false;
       if (next !== dirty) {
         dirty = next;
-        setStatus(dirty ? '设计器里有未保存的改动：先保存（Ctrl+S），再保存或采用方案。' : '', dirty ? 'warn' : '');
+        setStatus(dirty ? '设计器里有未保存的改动：先保存（Ctrl+S）再继续；点其他方案卡片会先问是否丢弃这些改动。' : '', dirty ? 'warn' : '');
         render();
       }
     } catch {
@@ -467,7 +491,7 @@
    * 点卡片：预览这个方案。不在对比中时先开始对比（记下起点，起点没存过会自动存一份），
    * 之后怎么点都只是预览，工程最终用哪一版要等用户点「用这一版」或「放弃」。
    */
-  async function switchTo(v) {
+  async function switchTo(v, options = {}) {
     if (busy) {
       setStatus('上一个操作还没完成，稍等一下再点。', 'warn');
       return;
@@ -476,9 +500,11 @@
     busy = true; switching = v.id; pending = null; render();
     setStatus(`正在打开「${v.name}」…`);
     await refreshDirty();
-    if (dirty) {
-      busy = false; switching = null; render();
-      setStatus('设计器里有未保存的改动：先保存（Ctrl+S），再对比方案。', 'warn');
+    if (dirty && !options.force) {
+      // 设计器有未保存改动：不直接拒绝（那样点哪张卡都没反应，像卡死），
+      // 也不默默丢弃——在这张卡片上问一次，用户确认后强制预览
+      busy = false; switching = null; pending = { kind: 'discard', id: v.id }; render();
+      setStatus('设计器里有未保存的改动：在要预览的卡片上确认是否丢弃改动，或先保存（Ctrl+S）再切换。', 'warn');
       return;
     }
     try {
