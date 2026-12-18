@@ -49,10 +49,10 @@ async function panelFor(ws) {
   w.fetch = (url, init) => fetch(new URL(url, base), init);
   w.setInterval = () => 0;
   const script = PANEL.match(/<script>([\s\S]*?)<\/script>/)[1]
-    .replace(/\}\)\(\);\s*$/, 'window.__panel = { loadProjectInfo, buildPrompt }; })();');
+    .replace(/\}\)\(\);\s*$/, 'window.__panel = { loadProjectInfo, buildPrompt, load, roundVariants, writeRound }; })();');
   w.eval(script);
   const info = await w.__panel.loadProjectInfo();
-  return { info, w, prompt: () => w.__panel.buildPrompt() };
+  return { info, w, panel: w.__panel, prompt: avoid => w.__panel.buildPrompt(avoid) };
 }
 
 before(async () => {
@@ -110,4 +110,32 @@ test('拼出的要求：带数量、屏幕参数与场景提示；用户写了�
   const unknown = await panelFor(project('rotary', { name: 'Rotary', resolution: '480X480' }, '<hg_view id="RotaryMain"/>'));
   assert.equal(unknown.info.scene, null);
   assert.match(unknown.prompt(), /先看当前页面是做什么用的/);
+});
+
+test('重新生成一组：只认这一轮 AI 存的方案，要求里回到原版并避开上一组', { skip: !jsdom && '没有 jsdom' }, async () => {
+  const { saveVariant } = await import('../server/variants.mjs');
+  const dir = project('regen', { name: 'Demo', resolution: '480X320' }, '<hg_view id="Main"/>');
+  // 上一轮之前就有的方案：不算这一轮
+  saveVariant(dir, { name: '旧方案', source: 'ai' });
+  const panel = await panelFor(dir);
+  const roundStart = Date.now();
+  panel.panel.writeRound({ startedAt: roundStart });
+  await new Promise(r => setTimeout(r, 5));
+  saveVariant(dir, { name: '原版', source: 'ai' });
+  saveVariant(dir, { name: '深色科技风', note: '背景改深蓝', source: 'ai' });
+  saveVariant(dir, { name: '浅色简约风', source: 'ai' });
+  saveVariant(dir, { name: '我手动存的', source: 'manual' });
+  await panel.panel.load();
+  const round = panel.panel.roundVariants().map(v => v.name).sort();
+  assert.deepEqual(round, ['浅色简约风', '深色科技风'], '只含这一轮 AI 存的，不含原版、手动方案和更早的方案');
+
+  const prompt = panel.prompt(panel.panel.roundVariants());
+  assert.match(prompt, /重新出一组/);
+  assert.match(prompt, /先回到方案「原版」/);
+  assert.doesNotMatch(prompt, /先把当前设计存成一个方案，叫「原版」/, '已有基线就不再存一次');
+  assert.match(prompt, /「深色科技风」（背景改深蓝）/);
+  assert.match(prompt, /不要和它们相似/);
+
+  // 第一次（没有上一组）：照旧先存基线
+  assert.match(panel.prompt([]), /先把当前设计存成一个方案，叫「原版」/);
 });

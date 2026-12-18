@@ -99,6 +99,13 @@
   .ask { display: grid; gap: 6px; padding-top: 6px; border-top: 1px dashed var(--border); }
   .ask-row { display: flex; align-items: center; gap: 6px; color: var(--text-2); }
   .ask-scene { margin: 0; color: var(--text-3); font-size: 11px; line-height: 1.5; }
+  .round { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; padding: 7px 8px; border: 1px solid var(--border);
+    border-radius: 5px; background: var(--surface); }
+  .round[hidden], .round-confirm[hidden] { display: none; }
+  .round-text { margin: 0; color: var(--text-2); font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
+  .round-confirm { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; }
+  .round-confirm p { margin: 0; color: var(--text-2); font-size: 11px; }
+  .round button { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .ask-scene:empty { display: none; }
   select { padding: 3px 6px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); color: var(--text); font: inherit; }
   .prompt { display: grid; gap: 6px; }
@@ -146,6 +153,16 @@
     <input id="ask-direction" maxlength="300" placeholder="方向（可选），例如：适合户外强光、给老人用、更省电">
     <p class="ask-scene" id="ask-scene"></p>
     <button id="ask-ai" title="在右边对话框里填好要求，改改再发送">填到对话框…</button>
+    <div class="round" id="round-box" hidden>
+      <p class="round-text" id="round-text"></p>
+      <button id="regen" title="让 AI 基于「原版」重新出一组，方向避开上一组">不满意，重新生成一组…</button>
+      <div class="round-confirm" id="regen-confirm" hidden>
+        <p id="regen-question"></p>
+        <button class="danger" id="regen-delete">删掉上一组，重新生成</button>
+        <button id="regen-keep">保留上一组，再生成一组</button>
+        <button id="regen-cancel">取消</button>
+      </div>
+    </div>
   </div>
   <div class="prompt" id="prompt-box" hidden>
     <textarea id="prompt-text" rows="6" readonly></textarea>
@@ -299,6 +316,7 @@
     $('save').title = compare ? '对比中不能保存新方案，先选「用这一版」或「放弃」'
       : dirty ? '设计器里有未保存的改动，先保存（Ctrl+S）再存方案' : '';
     if (!compare) $('compare-bar').hidden = true;
+    renderRound();
     const list = $('list');
     if (!ws) { list.innerHTML = '<div class="empty">设计器里还没打开工程。</div>'; return; }
     if (variants.length === 0) {
@@ -666,17 +684,66 @@
       : `没认出设备类型${size}，AI 会先看页面用途再定方向；也可以在上面写明`;
   }
 
-  /** 组出发给 AI 的要求 */
-  function buildPrompt() {
+  // ---- 一轮：每次让 AI 出一组方案算一轮，记下发出要求的时间 ----
+  // AI 之后存的 source 为 ai 的方案就是这一轮的（「原版」基线除外）。不需要 AI 配合打标记。
+  const ROUND_KEY = `honeygui.variants.round:${ws}`;
+  function readRound() {
+    try {
+      const value = JSON.parse(localStorage.getItem(ROUND_KEY) || 'null');
+      return value && Number(value.startedAt) > 0 ? value : null;
+    } catch {
+      return null;
+    }
+  }
+  function writeRound(round) {
+    try {
+      if (round) localStorage.setItem(ROUND_KEY, JSON.stringify(round));
+      else localStorage.removeItem(ROUND_KEY);
+    } catch {
+      // 存不下：「重新生成」只是不知道上一组是哪些
+    }
+  }
+  /** 上一轮 AI 生成的方案（不含基线「原版」） */
+  function roundVariants() {
+    const round = readRound();
+    if (!round) return [];
+    return variants.filter(v => v.source === 'ai' && v.createdAt >= round.startedAt && v.name !== '原版');
+  }
+  /** 当前的基线：名字叫「原版」的方案，最新的那个 */
+  function baselineVariant() {
+    return variants.find(v => v.name === '原版') || null;
+  }
+
+  function renderRound() {
+    const box = $('round-box');
+    const done = roundVariants();
+    if (done.length === 0) {
+      box.hidden = true;
+      return;
+    }
+    box.hidden = false;
+    $('round-text').textContent = `上一轮 AI 生成了 ${done.length} 个：${done.map(v => v.name).join('、')}`;
+    $('regen').disabled = busy || !!compare;
+    $('regen').title = compare ? '对比中，先选「用这一版」或「放弃」' : '让 AI 基于「原版」重新出一组，方向避开上一组';
+  }
+
+  /** 组出发给 AI 的要求；avoid 是上一轮的方案，重新生成时让 AI 避开这些方向 */
+  function buildPrompt(avoid = []) {
     const count = Number($('ask-count').value) || 3;
     const direction = $('ask-direction').value.trim();
     const info = projectInfo || {};
+    const baseline = baselineVariant();
     const facts = [];
     if (info.resolution) facts.push(`屏幕 ${info.resolution.replace(/x/i, '×')}`);
     if (info.pixelMode) facts.push(`像素格式 ${info.pixelMode}`);
     if (info.entry) facts.push(`入口页 ${info.entry}`);
     const lines = [];
-    lines.push('先把当前设计存成一个方案，叫「原版」，作为基线。');
+    // 重新生成：基线已经存过了，直接回到它；第一次：先把当前设计存成基线
+    if (avoid.length > 0 && baseline) {
+      lines.push('上一组方案我不满意，重新出一组。先回到方案「原版」。');
+    } else {
+      lines.push('先把当前设计存成一个方案，叫「原版」，作为基线。');
+    }
     let ask = `然后基于原版改出 ${count} 个方向明显不同的方案`;
     if (direction) {
       ask += `，方向：${direction}`;
@@ -686,6 +753,10 @@
       ask += '。先看当前页面是做什么用的、给什么设备用，再按这个用途自己定方向';
     }
     lines.push(`${ask}${facts.length ? `（${facts.join('，')}）` : ''}。`);
+    if (avoid.length > 0) {
+      const described = avoid.map(v => (v.note ? `「${v.name}」（${v.note.slice(0, 60)}）` : `「${v.name}」`)).join('、');
+      lines.push(`上一组是 ${described}，这次要换明显不同的方向，不要和它们相似。`);
+    }
     lines.push('每个方案保持原有功能和页面跳转不变，只改布局、配色、字号和视觉风格，不要超出屏幕尺寸；'
       + '每改完一版都存成一个方案，名字写出方向，并写清这一版改了什么；改下一版之前先回到「原版」。');
     lines.push(`全部做完后回到「原版」，用一两句话对比这 ${count} 个方案的区别，让我挑。`);
@@ -700,11 +771,16 @@
   }
 
   let composeTimer;
-  $('ask-ai').onclick = async () => {
+  /**
+   * 把要求填进右边对话框，并记下这一轮从现在开始（之后 AI 存的方案算这一轮）。
+   * @param {Array} avoid 重新生成时，上一轮的方案
+   */
+  async function askAi(avoid = []) {
     $('prompt-box').hidden = true;
     clearTimeout(composeTimer);
     if (!projectInfo) await loadProjectInfo();
-    lastPrompt = buildPrompt();
+    lastPrompt = buildPrompt(avoid);
+    writeRound({ startedAt: Date.now() });
     // 等插件回话：旧版插件没有这个功能，不会回复
     // 插件那边每种填法都会等编辑器更新（最多约 1.2 秒），这里留足余量
     composeTimer = setTimeout(() => showPrompt('没能自动填入（插件可能还是旧版本，在插件页关掉再打开即可）'), 3000);
@@ -714,6 +790,48 @@
       clearTimeout(composeTimer);
       showPrompt('没能自动填入');
     }
+  }
+  $('ask-ai').onclick = () => askAi();
+
+  // 重新生成一组：先问上一组怎么处理
+  $('regen').onclick = () => {
+    const previous = roundVariants();
+    if (previous.length === 0) { void askAi(); return; }
+    $('regen-question').textContent = `上一组 ${previous.length} 个方案怎么处理？`;
+    $('regen-confirm').hidden = false;
+    $('regen').hidden = true;
+  };
+  const closeRegen = () => { $('regen-confirm').hidden = true; $('regen').hidden = false; };
+  $('regen-cancel').onclick = closeRegen;
+  $('regen-keep').onclick = () => {
+    const previous = roundVariants();
+    closeRegen();
+    void askAi(previous);
+  };
+  $('regen-delete').onclick = async () => {
+    if (busy) return;
+    const previous = roundVariants();
+    // 正在用的那一版不删：设计器里现在显示的就是它，删了就没有存档
+    const removable = previous.filter(v => !v.current);
+    busy = true; render();
+    let deleted = 0;
+    try {
+      for (const v of removable) {
+        try {
+          await post(`/api/variants/delete?${q}`, { id: v.id });
+          deleted++;
+        } catch {
+          // 删不掉的跳过（例如正在对比的起点）
+        }
+      }
+      await load();
+    } finally {
+      busy = false; render();
+    }
+    closeRegen();
+    const kept = previous.length - deleted;
+    setStatus(`已删掉上一组 ${deleted} 个方案${kept ? `（${kept} 个正在用或删不掉，保留了）` : ''}，新的要求已填到右边对话框`, 'ok');
+    void askAi(previous);
   };
   window.addEventListener('message', event => {
     const data = event.data;
