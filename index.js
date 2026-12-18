@@ -798,6 +798,8 @@ export function apply(ctx, config = {}) {
       'Save the current state of a HoneyGUI project as a named design variant (a snapshot of ui/, i18n/, assets/, '
       + 'project.json and styles.json under .honeygui/variants). Use it to keep several design options side by side: '
       + 'save a baseline first, then save each AI-changed version as its own variant instead of overwriting the previous one. '
+      + 'Saving under a name that already exists updates that variant in place (so there is only ever one baseline); '
+      + 'reuse the same name to refresh it, never add suffixes like "原版2". '
       + 'Call it whenever the user asks to keep, save or snapshot the current design, or asks for several design options or '
       + 'versions to compare (e.g. 「存一版」「保存这个方案」「做几个方案」「出 3 版给我挑」).',
     parameters: {

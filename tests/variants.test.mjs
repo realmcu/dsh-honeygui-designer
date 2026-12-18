@@ -11,7 +11,7 @@ import { after, before, test } from 'node:test';
 
 import { startDesignerServer } from '../server/server.mjs';
 import {
-  MAX_AUTO_BACKUPS, applyVariant, cancelCompare, cleanAutoBackups, deleteVariant, keepCompare, listVariants,
+  MAX_AUTO_BACKUPS, applyVariant, cancelCompare, cleanAutoBackups, dedupeVariants, deleteVariant, keepCompare, listVariants,
   previewVariant, readCompare, readVariantHml, saveVariant, startCompare,
 } from '../server/variants.mjs';
 
@@ -69,6 +69,66 @@ test('列表按时间倒序，新的在前', async () => {
   assert.equal(list.length, before + 2);
   assert.equal(list[0].id, second.id);
   assert.equal(list[1].id, first.id);
+});
+
+test('同名再存：更新原来那个方案，不新建；以前留下的同名重复一起清掉', () => {
+  const dir = makeProject();
+  const hml = path.join(dir, 'ui', 'main.hml');
+  const first = saveVariant(dir, { name: '原版', source: 'ai' });
+  fs.writeFileSync(hml, '<hml>changed</hml>');
+  const again = saveVariant(dir, { name: '原版', source: 'ai' });
+  assert.equal(again.id, first.id, '同名的复用原来的 id');
+  assert.equal(again.updated, true);
+  assert.equal(listVariants(dir).filter(v => v.name === '原版').length, 1);
+  assert.match(readVariantHml(dir, first.id).content, /changed/, '快照内容是最新的');
+  assert.equal(listVariants(dir).find(v => v.current)?.id, first.id);
+  assert.ok(!fs.readdirSync(path.join(dir, '.honeygui', 'variants')).some(name => name.endsWith('.saving')), '不留临时目录');
+
+  // 修改之前就已经存出来的重复：手工造一个同名的旧方案，再存一次后只剩一个
+  const variantsDir = path.join(dir, '.honeygui', 'variants');
+  fs.cpSync(path.join(variantsDir, first.id), path.join(variantsDir, 'vdup'), { recursive: true });
+  const meta = JSON.parse(fs.readFileSync(path.join(variantsDir, 'vdup', 'meta.json'), 'utf8'));
+  fs.writeFileSync(path.join(variantsDir, 'vdup', 'meta.json'), JSON.stringify({ ...meta, id: 'vdup', seq: 1 }));
+  assert.equal(listVariants(dir).filter(v => v.name === '原版').length, 2);
+  saveVariant(dir, { name: '原版', source: 'ai' });
+  assert.equal(listVariants(dir).filter(v => v.name === '原版').length, 1);
+
+  // 自动备份同名也照常各存各的
+  saveVariant(dir, { name: '备份', source: 'auto' });
+  saveVariant(dir, { name: '备份', source: 'auto' });
+  assert.equal(listVariants(dir).filter(v => v.name === '备份').length, 2);
+});
+
+test('合并以前留下的同名同内容重复：对比中也能合并，起点改指向留下的那个', () => {
+  const dir = makeProject();
+  const variantsDir = path.join(dir, '.honeygui', 'variants');
+  const older = saveVariant(dir, { name: '原版', source: 'ai' });
+  // 模拟修改之前存出来的第二个「原版」（内容一样、id 不同）
+  fs.cpSync(path.join(variantsDir, older.id), path.join(variantsDir, 'vnewer'), { recursive: true });
+  const meta = JSON.parse(fs.readFileSync(path.join(variantsDir, 'vnewer', 'meta.json'), 'utf8'));
+  fs.writeFileSync(path.join(variantsDir, 'vnewer', 'meta.json'), JSON.stringify({ ...meta, id: 'vnewer', seq: meta.seq + 1 }));
+  fs.writeFileSync(path.join(dir, 'ui', 'main.hml'), '<hml>other</hml>');
+  const other = saveVariant(dir, { name: '深色', source: 'ai' });
+  // 对比中：起点是较新的那个「原版」，正在预览较旧的那个
+  fs.writeFileSync(path.join(variantsDir, 'compare.json'), JSON.stringify({ startId: 'vnewer', startedAt: 1, previewId: older.id }));
+
+  const deleted = dedupeVariants(dir);
+  assert.deepEqual(deleted, [older.id]);
+  assert.equal(listVariants(dir).filter(v => v.name === '原版').length, 1);
+  assert.deepEqual(readCompare(dir), { startId: 'vnewer', startedAt: 1, previewId: 'vnewer' });
+  // 对比中，不是起点也不在预览的方案可以删；起点不能删
+  assert.equal(deleteVariant(dir, 'vnewer').ok, false);
+  assert.equal(deleteVariant(dir, other.id).ok, true);
+});
+
+test('对比中正在预览的方案不能删', () => {
+  const dir = makeProject();
+  const a = saveVariant(dir, { name: 'A' });
+  fs.writeFileSync(path.join(dir, 'ui', 'main.hml'), '<hml>B</hml>');
+  saveVariant(dir, { name: 'B' });
+  previewVariant(dir, a.id);
+  assert.equal(deleteVariant(dir, a.id).code, 'COMPARE_PREVIEW');
+  cancelCompare(dir);
 });
 
 test('采用方案：恢复界面文件，先自动备份当前状态（可关）', () => {

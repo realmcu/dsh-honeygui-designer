@@ -41,8 +41,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   listVariants, saveVariant, applyVariant, deleteVariant, readVariantHml, cleanAutoBackups,
-  readCompare, startCompare, previewVariant, keepCompare, cancelCompare,
+  readCompare, startCompare, previewVariant, keepCompare, cancelCompare, dedupeVariants,
 } from './variants.mjs';
+
+/** 已经合并过重复方案的工程（每个服务进程每个工程只做一次） */
+const dedupedWorkspaces = new Set();
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_DIST = path.resolve(HERE, '..', 'web');
@@ -711,6 +714,11 @@ function createHandler() {
 
       // 方案（variants）：工程快照的保存、列表、采用、删除。快照存在 <ws>/.honeygui/variants 下
       if (url.pathname === '/api/variants' && req.method === 'GET') {
+        // 以前留下的同名同内容重复方案（例如多个「原版」），每个工程第一次列出时合并一次
+        if (!dedupedWorkspaces.has(ws)) {
+          dedupedWorkspaces.add(ws);
+          try { dedupeVariants(ws); } catch { /* 合并失败不影响列出 */ }
+        }
         return json(res, 200, { ok: true, variants: listVariants(ws), compare: readCompare(ws) });
       }
 

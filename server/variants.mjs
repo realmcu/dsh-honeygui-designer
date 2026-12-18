@@ -270,10 +270,19 @@ export function saveVariant(ws, options = {}) {
     : defaultName(ws);
   const note = typeof options.note === 'string' ? options.note.trim().slice(0, 2000) : '';
   const source = ['manual', 'ai', 'auto'].includes(options.source) ? options.source : 'manual';
-  const id = nextId(ws);
+  // 同名的手动 / AI 方案已经有了就更新它，不再新建：「原版」这类基线每次让 AI 出方案都会再存一遍，
+  // 新建就会堆出好几个同名的。自动备份不参与（它们的名字本来就会重复，也不该覆盖用户的方案）。
+  const existing = source === 'auto'
+    ? undefined
+    : listVariants(ws).find(variant => variant.source !== 'auto' && variant.name === name);
+  const id = existing?.id ?? nextId(ws);
   const root = variantsRoot(ws);
   const dir = path.join(root, id);
-  const filesDir = path.join(dir, 'files');
+  // 先写到旁边的临时目录，写完再换上去：覆盖时中途失败不会把原来的快照弄坏。
+  // 临时目录名带「.」，不符合方案 id 的格式，列方案时不会被当成方案。
+  const staging = path.join(root, `${id}.saving`);
+  fs.rmSync(staging, { recursive: true, force: true });
+  const filesDir = path.join(staging, 'files');
   fs.mkdirSync(filesDir, { recursive: true });
   try {
     let files = 0;
@@ -309,13 +318,21 @@ export function saveVariant(ws, options = {}) {
       fingerprint: designFingerprint(filesDir),
       ...(typeof options.basedOn === 'string' && ID_PATTERN.test(options.basedOn) ? { basedOn: options.basedOn } : {}),
     };
-    fs.writeFileSync(path.join(dir, 'meta.json'), `${JSON.stringify(meta, null, 2)}\n`);
+    fs.writeFileSync(path.join(staging, 'meta.json'), `${JSON.stringify(meta, null, 2)}\n`);
+    if (existing) fs.rmSync(dir, { recursive: true, force: true });
+    fs.renameSync(staging, dir);
+    // 以前留下的同名重复（这次修改之前每存一次就多一个）顺手清掉，只留这一个
+    if (existing) {
+      for (const variant of listVariants(ws)) {
+        if (variant.id !== id && variant.source !== 'auto' && variant.name === name) deleteVariant(ws, variant.id);
+      }
+    }
     // 刚存的方案就是设计器里现在的内容（自动备份除外：它记的是切走之前的状态）
     if (source !== 'auto') writeActive(ws, id);
-    return meta;
+    return existing ? { ...meta, updated: true } : meta;
   } catch (error) {
-    // 写到一半失败：删掉这次新建的方案目录，不留半成品
-    fs.rmSync(dir, { recursive: true, force: true });
+    // 写到一半失败：删掉临时目录，不留半成品（覆盖时原来的快照还在）
+    fs.rmSync(staging, { recursive: true, force: true });
     throw error;
   }
 }
@@ -500,14 +517,59 @@ export function cleanAutoBackups(ws) {
   return { ok: true, deleted, kept };
 }
 
+/**
+ * 合并重复方案：名字相同、内容也完全相同的手动 / AI 方案只留一个（以前每次让 AI 出方案都会多存一个「原版」）。
+ * 内容一样，删掉的那些不会丢任何东西。留哪个：对比起点 > 正在预览 > 最近切换到的 > 最新的；
+ * 对比状态里指向被删方案的，改指向留下的那个。
+ * @returns {string[]} 被删掉的方案 id
+ */
+export function dedupeVariants(ws) {
+  const groups = new Map();
+  for (const variant of listVariants(ws)) {
+    if (variant.source === 'auto') continue;
+    const dir = path.join(variantsRoot(ws), variant.id);
+    const meta = readMeta(dir);
+    if (!meta) continue;
+    const key = `${variant.name}\u0000${variantFingerprint(dir, meta)}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(variant);
+  }
+  const compare = readCompare(ws);
+  const active = readActive(ws);
+  const deleted = [];
+  for (const group of groups.values()) {
+    if (group.length < 2) continue;
+    const keep = group.find(v => v.id === compare?.startId)
+      || group.find(v => v.id === compare?.previewId)
+      || group.find(v => v.id === active)
+      || group[0];
+    for (const variant of group) {
+      if (variant.id === keep.id) continue;
+      if (compare) {
+        if (compare.startId === variant.id) compare.startId = keep.id;
+        if (compare.previewId === variant.id) compare.previewId = keep.id;
+        writeCompare(ws, compare);
+      }
+      if (readActive(ws) === variant.id) writeActive(ws, keep.id);
+      fs.rmSync(path.join(variantsRoot(ws), variant.id), { recursive: true, force: true });
+      deleted.push(variant.id);
+    }
+  }
+  return deleted;
+}
+
 /** 删除一个方案（只删 .honeygui/variants 下的快照，不动工程文件） */
 export function deleteVariant(ws, id) {
   const dir = variantDir(ws, id);
   if (!dir) {
     return { ok: false, code: 'VARIANT_NOT_FOUND', message: `no variant "${String(id)}"` };
   }
-  if (readCompare(ws)?.startId === id) {
+  const compare = readCompare(ws);
+  if (compare?.startId === id) {
     return { ok: false, code: 'COMPARE_START', message: '这是正在对比的起点，先结束对比再删' };
+  }
+  if (compare && compare.previewId === id && compare.previewId !== compare.startId) {
+    return { ok: false, code: 'COMPARE_PREVIEW', message: '正在预览这一版，先选「用这一版」或「放弃」再删' };
   }
   fs.rmSync(dir, { recursive: true, force: true });
   return { ok: true, deleted: id };

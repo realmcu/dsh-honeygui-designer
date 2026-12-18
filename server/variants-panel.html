@@ -436,9 +436,10 @@
         actions.className = 'actions';
         const del = document.createElement('button');
         del.textContent = '删除';
-        // 对比中不删：正在预览的、对比起点都不能删，其他的等对比结束再说，免得状态混乱
-        del.disabled = busy || !!compare;
-        if (compare) del.title = '对比中不能删除，先选「用这一版」或「放弃」';
+        // 对比中：正在预览的和对比起点不能删（结束对比要用到它们），其他的随时可以删
+        const locked = !!compare && (showing || isStart);
+        del.disabled = busy || locked;
+        if (locked) del.title = showing ? '正在预览这一版，先选「用这一版」或「放弃」再删' : '这是对比前的设计，放弃对比要回到它，先结束对比再删';
         del.onclick = () => { pending = { kind: 'delete', id: v.id }; render(); };
         actions.append(del);
         card.appendChild(actions);
