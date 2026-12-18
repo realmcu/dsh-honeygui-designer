@@ -245,6 +245,12 @@ window.__ModuleLoader__.load({
       }
     })();
     const locations = new Map();
+    /** 位置变化（设计器里打开 / 新建 / 返回启动页）的订阅者：方案栏、仿真视图等据此换工程 */
+    const locationListeners = new Set();
+    function onLocationChange(listener) {
+      locationListeners.add(listener);
+      return () => locationListeners.delete(listener);
+    }
     function locationOf(sessionId) {
       if (!locations.has(sessionId)) {
         locations.set(sessionId, binding.readLocation(storage, sessionId));
@@ -257,6 +263,13 @@ window.__ModuleLoader__.load({
       }
       locations.set(sessionId, location);
       binding.writeLocation(storage, sessionId, location);
+      for (const listener of locationListeners) {
+        try {
+          listener(sessionId, location);
+        } catch {
+          // 某个订阅者出错不影响记录位置
+        }
+      }
     }
     /** 会话设计器所在的工程目录（还没打开过返回 undefined） */
     function projectOfDesigner(sessionId) {
@@ -860,6 +873,15 @@ html[data-platform='darwin'][data-fullscreen] [data-hg-design-header]{height:38p
         const project = sessionId ? projectOfDesigner(sessionId) : undefined;
         const active = !!(state.enabled && sessionId && controller);
 
+        // 设计器里新建 / 打开别的工程时 location 会更新：重新渲染，让方案栏的 ws 跟着换
+        // （否则方案栏 iframe 一直停在旧工程的地址上，看到的是旧工程的方案）
+        const [, setLocationVersion] = React.useState(0);
+        React.useEffect(() => onLocationChange(changedSessionId => {
+          if (changedSessionId === sessionId) {
+            setLocationVersion(version => version + 1);
+          }
+        }), [sessionId]);
+
         // 跟随当前会话与窗口尺寸
         React.useEffect(() => {
           const update = () => setSessionId(String(controller?.mounted?.getSnapshot?.() || ''));
@@ -1225,20 +1247,29 @@ html[data-platform='darwin'][data-fullscreen] [data-hg-design-header]{height:38p
         /** 仿真视图：开在该会话设计器所在的工程上；还没打开过设计器时问 Host 要工程 */
         function SimTabBody(props) {
           const sessionId = props && props.sessionId ? String(props.sessionId) : currentSessionId(ctx);
-          const initial = serviceUrl && projectOfDesigner(sessionId)
-            ? simPanelUrl(serviceUrl, projectOfDesigner(sessionId))
-            : null;
+          const [, setLocationVersion] = React.useState(0);
+          React.useEffect(() => onLocationChange(changedSessionId => {
+            if (changedSessionId === sessionId) {
+              setLocationVersion(version => version + 1);
+            }
+          }), [sessionId]);
+          const remembered = projectOfDesigner(sessionId);
+          const initial = serviceUrl && remembered ? simPanelUrl(serviceUrl, remembered) : null;
           const [src, setSrc] = React.useState(initial);
+          React.useEffect(() => {
+            if (serviceUrl && remembered) {
+              setSrc(simPanelUrl(serviceUrl, remembered));
+            }
+          }, [remembered]);
           React.useEffect(() => {
             if (src) return undefined;
             let cancelled = false;
             // 设计器记住的工程优先；没有就把会话工作目录交给 Host，由它确认是不是工程并兜底
-            const remembered = projectOfDesigner(sessionId);
             const candidate = remembered || binding.projectOfSession(sessionId, readState(ctx));
             fetchDesignerUrl(ctx, candidate).then(result => {
               if (cancelled || !result.ok) return;
               serviceUrl = serviceUrl || result.url;
-              setSrc(simPanelUrl(serviceUrl, remembered || result.workspace || candidate));
+              setSrc(simPanelUrl(serviceUrl, projectOfDesigner(sessionId) || result.workspace || candidate));
             });
             return () => { cancelled = true; };
           }, []);
@@ -1272,6 +1303,12 @@ html[data-platform='darwin'][data-fullscreen] [data-hg-design-header]{height:38p
         function SimViewToggle(props) {
           const sessionId = props && props.sessionId ? String(props.sessionId) : currentSessionId(ctx);
           const project = sessionId ? projectOfDesigner(sessionId) : undefined;
+          const [, setLocationVersion] = React.useState(0);
+          React.useEffect(() => onLocationChange(changedSessionId => {
+            if (changedSessionId === sessionId) {
+              setLocationVersion(version => version + 1);
+            }
+          }), [sessionId]);
           const [running, setRunning] = React.useState(false);
           React.useEffect(() => {
             if (!project) {
