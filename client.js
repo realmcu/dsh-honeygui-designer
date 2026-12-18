@@ -889,13 +889,18 @@ html[data-platform='darwin'][data-fullscreen] [data-hg-design-header]{height:38p
             if (data.type !== 'honeygui:variant-applied') return;
             const frame = sessionFrames.get(sessionId);
             if (frame && frame.isConnected) {
+              // 按记住的工程和文件重新拼地址再加载。不能直接 reload() 或重设原来的 src：
+              // 如果用户是在启动页里打开工程（页内切换、没改过 URL），iframe 原地址里没有
+              // ws，重载后会回到启动页。locationOf 记录着当前真正的工程和文件。
+              const location = locationOf(sessionId);
+              const target = serviceUrl && location
+                ? binding.designerUrlFor(serviceUrl, location)
+                : frame.src;
               try {
-                frame.contentWindow.location.reload();
+                frame.contentWindow.location.href = target;
               } catch {
-                // 跨源时直接重设 src
-                const src = frame.src;
-                frame.src = 'about:blank';
-                frame.src = src;
+                // 跨源时改 iframe 的 src
+                frame.src = target;
               }
             }
           };
