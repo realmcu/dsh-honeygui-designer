@@ -12,6 +12,7 @@ on:
       - 'icon.svg'
       - 'locale/**'
       - 'scripts/market-index.mjs'
+      - 'scripts/market-home.html'
       - 'web/**'
       - 'engine/**'
       - 'lib/**'
@@ -47,6 +48,9 @@ jobs:
         env:
           COMMIT: ${{ github.sha }}
         run: node scripts/market-index.mjs --source auto --commit "$COMMIT" --out dist/market/index.json
+
+      - name: Add landing page at site root
+        run: cp scripts/market-home.html dist/index.html
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3

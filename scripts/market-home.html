@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HoneyDesigner · DSH 插件市场索引</title>
+<style>
+  :root {
+    --bg: #f4f7f6;
+    --card: #ffffff;
+    --text: #172522;
+    --muted: #5b6f69;
+    --line: #d7e3df;
+    --accent: #167a5b;
+    --accent-ink: #ffffff;
+    --code-bg: #eef4f2;
+    --shadow: 0 12px 32px rgba(23, 37, 34, .08);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0e1715;
+      --card: #14201d;
+      --text: #e7f1ee;
+      --muted: #9db2ab;
+      --line: #263a34;
+      --accent: #4cc6a0;
+      --accent-ink: #07120e;
+      --code-bg: #0b1412;
+      --shadow: 0 16px 40px rgba(0, 0, 0, .35);
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 15px/1.65 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  main { max-width: 760px; margin: 0 auto; padding: 56px 20px 72px; }
+  header { display: flex; align-items: center; gap: 14px; margin-bottom: 26px; }
+  .logo { width: 48px; height: 48px; flex: none; }
+  h1 { margin: 0; font-size: 26px; letter-spacing: -.01em; }
+  .sub { color: var(--muted); font-size: 14px; margin-top: 2px; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 22px 24px;
+    box-shadow: var(--shadow);
+    margin-top: 18px;
+  }
+  .note { color: var(--muted); font-size: 14px; margin: 0 0 14px; }
+  label { display: block; font-weight: 600; font-size: 13px; margin-bottom: 8px; }
+  .copy-row { display: flex; gap: 8px; }
+  input {
+    flex: 1;
+    min-width: 0;
+    background: var(--code-bg);
+    color: var(--text);
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    padding: 10px 12px;
+    font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  button {
+    border: 0;
+    border-radius: 9px;
+    padding: 10px 16px;
+    background: var(--accent);
+    color: var(--accent-ink);
+    font-weight: 600;
+    font-size: 14px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  button:hover { filter: brightness(1.06); }
+  button:active { transform: translateY(1px); }
+  ol { margin: 10px 0 0; padding-left: 22px; }
+  li { margin: 8px 0; }
+  li b { font-weight: 600; }
+  code {
+    background: var(--code-bg);
+    border-radius: 5px;
+    padding: 1px 6px;
+    font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  .links { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 20px; font-size: 14px; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  footer { color: var(--muted); font-size: 12.5px; margin-top: 26px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <svg class="logo" viewBox="0 0 64 64" aria-hidden="true">
+      <rect x="2" y="2" width="60" height="60" rx="14" fill="#1d2b3a"/>
+      <rect x="12" y="14" width="40" height="36" rx="6" fill="none" stroke="#5fb3f5" stroke-width="3"/>
+      <path d="M12 24h40" stroke="#5fb3f5" stroke-width="3"/>
+      <path d="M25 24v26" stroke="#5fb3f5" stroke-width="3"/>
+      <path d="M32 31l9 3-4 2.5 3.4 5.8-3 1.7-3.3-5.8-3.2 2.2z" fill="#7ee0c3"/>
+    </svg>
+    <div>
+      <h1>HoneyDesigner</h1>
+      <div class="sub">DeepSeek Harness（DSH）插件 · HoneyGUI 浏览器设计器</div>
+    </div>
+  </header>
+
+  <section class="card">
+    <p class="note">
+      这个网站是 DSH 插件市场的<strong>索引托管页</strong>，不是设计器本体。
+      在 DSH 的「Discover」里添加下面的索引地址，就能找到并安装 HoneyDesigner 插件；
+      安装后设计器在 DSH 右侧面板里打开。
+    </p>
+    <label for="index-url">插件市场索引地址</label>
+    <div class="copy-row">
+      <input id="index-url" readonly value="https://realmcu.github.io/dsh-honeygui-designer/market/index.json">
+      <button id="copy" type="button">复制地址</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <label>在 DSH 里安装</label>
+    <ol>
+      <li>打开 DSH 左侧的 <b>Plugins（插件）</b> 页，展开 <b>Experimental plugins</b>，打开 <b>Custom plugin indexes</b>。</li>
+      <li>切到 <b>Discover</b>，添加上面复制的索引地址。</li>
+      <li>在列表里找到 <b>HoneyDesigner</b>，点安装。</li>
+      <li>按提示重启 DSH，之后在左侧栏点 HoneyDesigner 图标，右侧面板就会打开设计器。</li>
+    </ol>
+    <div class="links">
+      <a href="https://github.com/realmcu/dsh-honeygui-designer">插件仓库与使用说明</a>
+      <a href="https://github.com/realmcu/HoneyDesigner">HoneyDesigner 主仓（设计器与引擎源码）</a>
+      <a href="market/index.json">market/index.json</a>
+    </div>
+  </section>
+
+  <footer>本页仅用于引导安装；插件与设计器的版本、更新均以插件市场索引里的条目为准。</footer>
+</main>
+<script>
+  const button = document.getElementById('copy');
+  const input = document.getElementById('index-url');
+  button.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(input.value);
+    } catch {
+      input.select();
+      document.execCommand('copy');
+    }
+    const before = button.textContent;
+    button.textContent = '已复制';
+    setTimeout(() => { button.textContent = before; }, 1600);
+  });
+</script>
+</body>
+</html>
