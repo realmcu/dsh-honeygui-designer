@@ -228,10 +228,29 @@ DSH 重启后同一会话的设计器回到原来的工程和文件。面板里�
 | `honeygui_variant_save` | 把当前工程存成一个命名方案（快照） |
 | `honeygui_variant_list` | 列出工程的全部方案（最新在前） |
 | `honeygui_variant_apply` | 采用某个方案：写回快照，采用前自动备份当前状态 |
+| `honeygui_simulate` | 编译并启动仿真窗口，同时打开仿真检查服务（下面几个工具都靠它） |
+| `honeygui_sim_state` | 读正在运行的仿真的控件树：当前页面、每个控件的屏上位置、显隐、透明度、文字 |
+| `honeygui_sim_tap` | 按控件 id 或坐标点击，等画面稳定，返回命中的控件、页面是否切换、控件树变化 |
+| `honeygui_sim_drag` | 从一点拖到另一点（滑动、拖滑块、翻页），返回同上 |
+| `honeygui_sim_wait` | 固定等待，或等画面不再重绘（动画、定时器走完） |
+| `honeygui_sim_screenshot` | 截整屏 / 某个控件 / 某个矩形，存成 `.honeygui/sim/shot-*.png` |
+| `honeygui_sim_log` | 读仿真输出（引擎日志、断言、工程里的打印），可按关键字过滤 |
 
 `project` 参数缺省用解析到的工程目录。`honeygui_build` 用包里自带的 `lib/sim`
 （`win32_sim` 脚手架 + 头文件 + 预编译库）加本机编译器，走的是和 VS Code 扩展
 「仿真」前完全相同的构建链路；LVGL 工程仍走 `lvgl-pc` 的 CMake 工程，不在其中。
+
+### 仿真检查与仿真视图
+
+编译时会把 `lib/sim/inspect/hd_inspect.c` 编进仿真程序。它只在环境变量 `HONEYGUI_INSPECT_PORT`
+设置时启用（`0` = 自动选端口），监听 `127.0.0.1`，端口写进 `build/hd_inspect.port`；不设置时仿真
+行为与以前完全一样。插件启动仿真时自动设置它，也会把仿真的输出写进 `build/sim.log`。
+在终端里手动运行 `HONEYGUI_INSPECT_PORT=0 ./gui.exe` 启动的仿真，`honeygui_sim_*` 工具同样能用。
+协议见 `lib/sim/inspect/README.md`。
+
+会话头部的 **仿真视图** 按钮在右侧栏打开「仿真」tab（设计服务的 `/sim-panel`）：显示正在运行的
+仿真画面（约 4 帧/秒刷新），在画面上单击 = 点击、按住拖动 = 滑动，与 AI 走同一条注入路径；
+下方可切换仿真日志和运行时控件树（悬停节点会在画面上框出它）。桌面上的 SDL 窗口照常存在。
 
 ## 限制
 
@@ -247,4 +266,5 @@ DSH 重启后同一会话的设计器回到原来的工程和文件。面板里�
 [开发指南](https://github.com/realmcu/HoneyDesigner/blob/master/docs/开发指南.md)「浏览器版 / 远端工程与面板模式」；
 插件另外提供 `/api/selection`（设计器上报选区）、`/api/simulate`（宿主编译与启动仿真）、
 `/api/browse`（面板里选文件夹）、`/api/create-project`（面板里新建工程）、`/api/convert`（转换资源）、
-`/api/check-projects`（最近工程去掉已删除的）与 `/api/variants*`（方案）。
+`/api/check-projects`（最近工程去掉已删除的）、`/api/variants*`（方案）与 `/api/sim/*`（仿真视图：
+`health`、`state`、`frame`、`tap`、`drag`、`log`，转发到仿真检查服务）。

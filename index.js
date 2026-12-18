@@ -13,7 +13,10 @@
  */
 import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs';
+import http from 'node:http';
+import net from 'node:net';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { listVariants, saveVariant, applyVariant } from './server/variants.mjs';
 
@@ -140,6 +143,12 @@ export function apply(ctx, config = {}) {
       convertResources,
       // 面板里「打开本地文件夹」走宿主原生对话框（跨源 iframe 用不了浏览器 API）
       pickDirectory: pickProjectDirectory,
+      // 仿真视图（/sim-panel）：转发到仿真进程内的检查服务，读日志
+      simInspect: {
+        request: (dir, method, urlPath, payload) => simRequest(dir, method, urlPath, payload),
+        running: dir => runningSimulators.has(dir) || inspectPortOf(dir) > 0,
+        log: (dir, sinceLine) => readSimLog(dir, sinceLine),
+      },
     });
   })()
     .then(started => {
@@ -182,6 +191,24 @@ export function apply(ctx, config = {}) {
       }));
     },
   }), 'honeygui: open-url route');
+
+  // 会话头部「仿真视图」按钮据此决定显不显示：只有这个工程的仿真在运行时才有意义
+  ctx.effect(() => ctx.webServer.register({
+    kind: 'exact',
+    path: '/plugins/honeygui/sim-status',
+    auth: 'anonymous',
+    async handler(req, res) {
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-store');
+      const params = new URL(req.url || '/', 'http://127.0.0.1').searchParams;
+      const project = params.get('project') ? path.resolve(params.get('project')) : undefined;
+      if (!project || !isProject(project)) {
+        res.end(JSON.stringify({ ok: true, running: false }));
+        return;
+      }
+      res.end(JSON.stringify({ ok: true, running: await isSimRunning(project) }));
+    },
+  }), 'honeygui: sim-status route');
 
   /** 工程目录：工具参数优先，其次行配置 */
   function projectOf(requested) {
@@ -494,11 +521,129 @@ export function apply(ctx, config = {}) {
     return { ok: true, state: 'building', startedAt: job.startedAt };
   }
 
+  /** 每个工程正在运行的仿真窗口 pid */
+  const runningSimulators = new Map();
+  /** 每个工程正在运行的仿真检查服务端口（hd_inspect.c 监听在 127.0.0.1） */
+  const inspectPorts = new Map();
+  /** 每个工程最近一次仿真的输出（内存里只留最后若干行，同时写 build/sim.log） */
+  const simLogs = new Map();
+
+  /** 内存里保留的日志行数；落盘的 sim.log 超过上限时只保留后半段 */
+  const SIM_LOG_LINES = 2000;
+  const SIM_LOG_FILE_MAX = 2 * 1024 * 1024;
+
+  /** 去掉终端颜色控制符，给模型看的日志不需要它们 */
+  const stripAnsi = value => String(value).replace(/\x1b\[[0-9;]*[A-Za-z]/g, '');
+
+  /**
+   * 收集仿真进程输出：按行进内存环形缓冲，并追加到 build/sim.log。
+   * 文件超过上限时截掉前半段，防止长时间运行把磁盘写满。
+   */
+  function createSimLog(logPath) {
+    // dropped：环形缓冲截掉的行数，让仿真视图按绝对行号增量取日志
+    const log = { lines: [], partial: '', path: logPath, bytes: 0, dropped: 0, startedAt: Date.now() };
+    try {
+      fs.writeFileSync(logPath, '');
+    } catch {
+      log.path = '';
+    }
+    log.push = chunk => {
+      const textChunk = stripAnsi(chunk.toString('utf8'));
+      const parts = (log.partial + textChunk).split(/\r?\n/);
+      log.partial = parts.pop() ?? '';
+      for (const line of parts) {
+        log.lines.push(line);
+      }
+      if (log.lines.length > SIM_LOG_LINES) {
+        const excess = log.lines.length - SIM_LOG_LINES;
+        log.lines.splice(0, excess);
+        log.dropped += excess;
+      }
+      if (!log.path) return;
+      try {
+        fs.appendFileSync(log.path, textChunk);
+        log.bytes += Buffer.byteLength(textChunk);
+        if (log.bytes > SIM_LOG_FILE_MAX) {
+          const content = fs.readFileSync(log.path);
+          const kept = content.subarray(Math.floor(content.length / 2));
+          fs.writeFileSync(log.path, kept);
+          log.bytes = kept.length;
+        }
+      } catch {
+        // 写日志失败不影响仿真
+      }
+    };
+    return log;
+  }
+
+  /**
+   * 仿真视图增量取日志：返回第 sinceLine 行之后的内容和新的行号。
+   * 内存缓冲按行数截断过时，sinceLine 落在已丢弃的范围就从缓冲开头给。
+   */
+  function readSimLog(dir, sinceLine = 0) {
+    const log = simLogs.get(dir);
+    if (!log) {
+      return { lines: [], next: 0, running: runningSimulators.has(dir), exitCode: -1 };
+    }
+    const all = log.lines;
+    const first = log.dropped;
+    const start = Math.max(0, Number(sinceLine) - first);
+    return {
+      lines: all.slice(start).slice(-500),
+      next: first + all.length,
+      running: runningSimulators.has(dir),
+      exitCode: typeof log.exitCode === 'number' ? log.exitCode : -1,
+    };
+  }
+
+  /**
+   * 这个工程的仿真是否在运行：本插件启动的看进程表；手动启动的只有端口文件，
+   * 文件可能是上次留下的，所以再问一次 /health 确认。
+   */
+  async function isSimRunning(dir) {
+    if (runningSimulators.has(dir)) return true;
+    if (!inspectPortOf(dir)) return false;
+    try {
+      const res = await simRequest(dir, 'GET', '/health', undefined, 800);
+      return res.status === 200;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * 工程的仿真检查端口：先用本插件启动时记下的，没有就读 build/hd_inspect.port
+   * （在终端里手动运行 HONEYGUI_INSPECT_PORT=0 ./gui.exe 时也能找到）。
+   */
+  function inspectPortOf(dir) {
+    const known = inspectPorts.get(dir);
+    if (known) return known;
+    try {
+      const value = Number(fs.readFileSync(path.join(dir, 'build', 'hd_inspect.port'), 'utf8').trim());
+      return Number.isInteger(value) && value > 0 && value < 65536 ? value : 0;
+    } catch {
+      return 0;
+    }
+  }
+
+  /** 挑一个本机空闲端口给仿真检查服务，仿真进程通过 HONEYGUI_INSPECT_PORT 读它 */
+  function pickFreePort() {
+    return new Promise((resolve, reject) => {
+      const server = net.createServer();
+      server.once('error', reject);
+      server.listen(0, '127.0.0.1', () => {
+        const address = server.address();
+        const port = address && typeof address === 'object' ? address.port : 0;
+        server.close(() => resolve(port));
+      });
+    });
+  }
+
   /**
    * 启动已编译好的仿真窗口。拆成两步是为了让"取消"真的有效：
    * 面板停止时不再调这里，就不会有窗口冒出来。
    */
-  function launchSimulation(dir) {
+  async function launchSimulation(dir) {
     const job = simulationJobs.get(dir);
     if (!job || job.state !== 'built' || !job.executable) {
       return { ok: false, error: '还没有可启动的产物，先编译' };
@@ -509,25 +654,53 @@ export function apply(ctx, config = {}) {
     }
     // 同一个工程同时只开一个仿真窗口：上一次的先关掉（和 VS Code 扩展一致）
     killSimulator(dir);
-    // 原生窗口：detached + stdio ignore，关掉插件后窗口仍可继续
+    const inspectPort = await pickFreePort().catch(() => 0);
+    const cwd = path.dirname(exePath);
+    if (inspectPort > 0) {
+      try { fs.rmSync(path.join(cwd, 'hd_inspect.port'), { force: true }); } catch { /* ignore */ }
+    }
+    // 原生窗口：detached，关掉插件后窗口仍可继续。
+    // stdout/stderr 接到插件里收日志；stdin 保持一个不写数据的管道——仿真里的命令行
+    // shell 会读 stdin，给它空设备会读到 EOF 后不停输出「Command is too long」刷屏。
+    const log = createSimLog(path.join(cwd, 'sim.log'));
+    simLogs.set(dir, log);
     const child = spawn(exePath, [], {
-      cwd: path.dirname(exePath),
+      cwd,
       detached: true,
-      stdio: 'ignore',
+      stdio: ['pipe', 'pipe', 'pipe'],
+      windowsHide: false,
+      env: inspectPort > 0
+        ? { ...process.env, HONEYGUI_INSPECT_PORT: String(inspectPort), SDL_STDIO_REDIRECT: '0' }
+        : { ...process.env, SDL_STDIO_REDIRECT: '0' },
     });
+    child.stdout?.on('data', log.push);
+    child.stderr?.on('data', log.push);
+    child.stdin?.on('error', () => undefined);
+    child.on('error', error => log.push(Buffer.from(`[honeygui] failed to start simulator: ${error.message}\n`)));
     child.unref();
     job.state = 'running';
     job.pid = child.pid ?? null;
+    job.inspectPort = inspectPort > 0 ? inspectPort : 0;
     runningSimulators.set(dir, job.pid);
-    child.on('exit', () => {
-      if (runningSimulators.get(dir) === job.pid) runningSimulators.delete(dir);
+    if (inspectPort > 0) inspectPorts.set(dir, inspectPort);
+    child.on('exit', (code, signal) => {
+      log.push(Buffer.from(`\n[honeygui] simulator exited (${signal ? `signal ${signal}` : `code ${code}`})\n`));
+      log.exitedAt = Date.now();
+      log.exitCode = code;
+      if (runningSimulators.get(dir) === job.pid) {
+        runningSimulators.delete(dir);
+        inspectPorts.delete(dir);
+      }
       if (job.state === 'running') job.state = 'exited';
     });
-    return { ok: true, state: 'running', pid: job.pid, executable: job.executable };
+    return {
+      ok: true,
+      state: 'running',
+      pid: job.pid,
+      executable: job.executable,
+      inspectPort: job.inspectPort,
+    };
   }
-
-  /** 每个工程正在运行的仿真窗口 pid */
-  const runningSimulators = new Map();
 
   /**
    * 关掉工程的仿真窗口。Windows 用 taskkill /T 连子进程一起结束（SDL 窗口进程），
@@ -538,6 +711,7 @@ export function apply(ctx, config = {}) {
     const pid = runningSimulators.get(dir);
     if (!pid) return false;
     runningSimulators.delete(dir);
+    inspectPorts.delete(dir);
     try {
       if (process.platform === 'win32') {
         spawn('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }).on('error', () => undefined);
@@ -557,6 +731,245 @@ export function apply(ctx, config = {}) {
     const stopped = killSimulator(dir);
     if (job && (job.state === 'running' || job.state === 'built')) job.state = 'stopped';
     return { ok: true, stopped };
+  }
+
+  // ---------------------------------------------------------------------------
+  // 运行时检查（hd_inspect.c）：仿真进程内的本机 HTTP 服务，读控件树 / 注入触摸 / 截图
+  // ---------------------------------------------------------------------------
+
+  /** 向仿真检查服务发一次 HTTP 请求；返回 { status, headers, body:Buffer } */
+  function simRequest(dir, method, urlPath, payload, timeoutMs = 15000) {
+    const port = inspectPortOf(dir);
+    if (!port) {
+      return Promise.reject(new Error('仿真没有在运行（检查端口未开启）：先启动仿真'));
+    }
+    return new Promise((resolve, reject) => {
+      const data = payload === undefined ? null : Buffer.from(JSON.stringify(payload), 'utf8');
+      const headers = data
+        ? { 'Content-Type': 'application/json', 'Content-Length': String(data.length) }
+        : {};
+      const req = http.request({ host: '127.0.0.1', port, path: urlPath, method, headers, timeout: timeoutMs }, res => {
+        const chunks = [];
+        res.on('data', chunk => chunks.push(chunk));
+        res.on('end', () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(chunks) }));
+      });
+      req.on('timeout', () => req.destroy(new Error('仿真检查服务响应超时')));
+      req.on('error', reject);
+      if (data) req.write(data);
+      req.end();
+    });
+  }
+
+  /** 等仿真检查服务就绪（进程刚启动时需要几百毫秒）并返回 /health 结果 */
+  async function ensureSimReady(dir, timeoutMs = 8000) {
+    if (!inspectPortOf(dir)) {
+      throw new Error('仿真没有在运行：先调用 honeygui_simulate 编译并启动仿真');
+    }
+    // 端口只来自 build/hd_inspect.port（不是本插件启动的）时，文件可能是上次留下的：
+    // 连不上就别等满超时
+    if (!inspectPorts.get(dir)) timeoutMs = Math.min(timeoutMs, 2000);
+    const deadline = Date.now() + timeoutMs;
+    let lastError;
+    while (Date.now() < deadline) {
+      try {
+        const res = await simRequest(dir, 'GET', '/health', undefined, 1500);
+        if (res.status === 200) return JSON.parse(res.body.toString('utf8'));
+      } catch (error) {
+        lastError = error;
+      }
+      await new Promise(resolve => setTimeout(resolve, 150));
+    }
+    throw new Error(`连不上仿真检查服务：${lastError instanceof Error ? lastError.message : '超时'}`);
+  }
+
+  /** 发 JSON 请求并解开响应；非 200 或带 error 字段时抛错 */
+  async function simJson(dir, method, urlPath, payload) {
+    const res = await simRequest(dir, method, urlPath, payload);
+    const textBody = res.body.toString('utf8');
+    let parsed;
+    try { parsed = JSON.parse(textBody); } catch { parsed = undefined; }
+    if (res.status !== 200 || !parsed || parsed.error) {
+      const code = parsed?.error?.code ?? `HTTP_${res.status}`;
+      const message = parsed?.error?.message ?? textBody.slice(0, 200);
+      const error = new Error(`${code}: ${message}`);
+      error.code = code;
+      throw error;
+    }
+    return parsed;
+  }
+
+  /** 从仿真读一份完整控件树快照 */
+  async function simStateSnapshot(dir, query = '') {
+    const state = await simJson(dir, 'GET', `/state${query ? `?${query}` : ''}`);
+    return state;
+  }
+
+  /** 把树拍平成 key → 节点，用于对比动作前后的变化 */
+  function snapshotIndex(snapshot) {
+    const map = new Map();
+    const rootNode = snapshot?.root;
+    if (!rootNode || typeof rootNode !== 'object') return map;
+    const counts = new Map();
+    const walk = (node, nodePath) => {
+      if (!node || typeof node !== 'object') return;
+      const id = typeof node.id === 'string' ? node.id : '';
+      const base = id ? `id:${id}` : `path:${nodePath}`;
+      const seen = counts.get(base) ?? 0;
+      counts.set(base, seen + 1);
+      const key = seen === 0 ? base : `${base}#${seen}`;
+      map.set(key, { node, path: nodePath });
+      const children = Array.isArray(node.children) ? node.children : [];
+      children.forEach((child, index) => walk(child, nodePath ? `${nodePath}.${index}` : String(index)));
+    };
+    walk(rootNode, '');
+    return map;
+  }
+
+  function summaryOfNode(entry) {
+    const node = entry.node ?? {};
+    const rect = Array.isArray(node.rect) ? node.rect.map(Number) : [0, 0, 0, 0];
+    return {
+      key: entry.path ? `${entry.path}|${String(node.id ?? '')}` : String(node.id ?? ''),
+      id: String(node.id ?? ''),
+      type: String(node.type ?? ''),
+      rect,
+      text: String(node.text ?? ''),
+    };
+  }
+
+  function diffSnapshots(before, after, limit = 40) {
+    const a = snapshotIndex(before);
+    const b = snapshotIndex(after);
+    const added = [];
+    const removed = [];
+    const changed = [];
+    for (const [key, entry] of b) {
+      if (!a.has(key) && added.length < limit) added.push(summaryOfNode(entry));
+    }
+    for (const [key, entry] of a) {
+      if (!b.has(key)) {
+        if (removed.length < limit) removed.push(summaryOfNode(entry));
+        continue;
+      }
+      const na = entry.node;
+      const nb = b.get(key).node;
+      const fields = [
+        ['rect', JSON.stringify(na.rect ?? []), JSON.stringify(nb.rect ?? [])],
+        ['hidden', String(na.hidden === true), String(nb.hidden === true)],
+        ['active', String(na.active === true), String(nb.active === true)],
+        ['text', String(na.text ?? ''), String(nb.text ?? '')],
+        ['opacity', String(na.opacity ?? ''), String(nb.opacity ?? '')],
+      ];
+      const changes = fields.filter(([, p, q]) => p !== q).map(([field, p, q]) => ({
+        key: entry.path ? `${entry.path}|${String(na.id ?? '')}` : String(na.id ?? ''),
+        id: String(na.id ?? ''),
+        field,
+        before: p,
+        after: q,
+      }));
+      for (const change of changes) {
+        if (changed.length >= limit) break;
+        changed.push(change);
+      }
+    }
+    return { added, removed, changed };
+  }
+
+  /** 最小 PNG 编码：逐行 filter=0 + zlib 压缩（RGBA8888 输入） */
+  function encodePng(width, height, rgba) {
+    const table = new Int32Array(256);
+    for (let n = 0; n < 256; n++) {
+      let c = n;
+      for (let k = 0; k < 8; k++) {
+        c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+      }
+      table[n] = c;
+    }
+    const crc32 = buffer => {
+      let c = 0xFFFFFFFF;
+      for (let i = 0; i < buffer.length; i++) {
+        c = table[(c ^ buffer[i]) & 0xFF] ^ (c >>> 8);
+      }
+      return (c ^ 0xFFFFFFFF) >>> 0;
+    };
+    const chunk = (type, data) => {
+      const typeBuf = Buffer.from(type, 'ascii');
+      const length = Buffer.alloc(4);
+      length.writeUInt32BE(data.length, 0);
+      const crc = Buffer.alloc(4);
+      crc.writeUInt32BE(crc32(Buffer.concat([typeBuf, data])), 0);
+      return Buffer.concat([length, typeBuf, data, crc]);
+    };
+    const stride = width * 4;
+    const raw = Buffer.alloc((stride + 1) * height);
+    for (let y = 0; y < height; y++) {
+      raw[y * (stride + 1)] = 0;
+      rgba.copy(raw, y * (stride + 1) + 1, y * stride, (y + 1) * stride);
+    }
+    const ihdr = Buffer.alloc(13);
+    ihdr.writeUInt32BE(width, 0);
+    ihdr.writeUInt32BE(height, 4);
+    ihdr[8] = 8;   // bit depth
+    ihdr[9] = 6;   // RGBA
+    const signature = Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+    return Buffer.concat([
+      signature,
+      chunk('IHDR', ihdr),
+      chunk('IDAT', zlib.deflateSync(raw)),
+      chunk('IEND', Buffer.alloc(0)),
+    ]);
+  }
+
+  /** 编译并启动仿真（和面板「完整仿真」同一条链路），返回 pid 与检查端口 */
+  async function buildAndLaunch(dir) {
+    const missing = await missingBuildTools();
+    if (missing.length > 0) {
+      const hints = {
+        scons: 'pip install scons',
+        gcc: process.platform === 'win32' ? '装 MinGW-w64 8.1.0（posix-sjlj）并把 bin 加入 PATH' : 'apt install build-essential',
+      };
+      return {
+        ok: false,
+        state: 'failed',
+        error: `本机缺少 ${missing.join('、')}：${missing.map(name => hints[name] ?? name).join('；')}`,
+        hint: `本机缺少 ${missing.join('、')}：${missing.map(name => hints[name] ?? name).join('；')}`,
+      };
+    }
+    const running = simulationJobs.get(dir);
+    if (running && running.state === 'building') {
+      return { ok: false, state: 'building', error: '这个工程已经有编译在进行', hint: '' };
+    }
+    const job = { state: 'building', startedAt: Date.now(), launch: false };
+    simulationJobs.set(dir, job);
+    try {
+      const report = await runBuild(dir);
+      const build = report?.build ?? {};
+      job.errors = Number(build.errors ?? 0);
+      job.warnings = Number(build.warnings ?? 0);
+      job.executable = String(build.executable ?? '');
+      if (build.ok !== true) {
+        job.state = 'failed';
+        job.error = build.error ? String(build.error) : `编译失败：${job.errors} 个错误`;
+        return {
+          ok: false,
+          state: 'failed',
+          error: job.error,
+          hint: job.error,
+        };
+      }
+      job.state = 'built';
+      const launched = await launchSimulation(dir);
+      if (!launched.ok) {
+        return { ok: false, state: 'failed', error: String(launched.error ?? '启动仿真失败'), hint: String(launched.error ?? '') };
+      }
+      return { ok: true, state: 'running', error: '', hint: '' };
+    } catch (error) {
+      job.state = 'failed';
+      job.error = error instanceof Error ? error.message : String(error);
+      return { ok: false, state: 'failed', error: job.error, hint: job.error };
+    } finally {
+      job.finishedAt = Date.now();
+    }
   }
 
   ctx.effect(() => ctx.tools.register({
@@ -661,6 +1074,450 @@ export function apply(ctx, config = {}) {
       };
     },
   }), 'honeygui: build tool');
+
+  // ---------------------------------------------------------------------------
+  // 运行时检查工具：让 AI 自己在仿真里验证（读控件树 / 点击 / 等稳定 / 截图）
+  // ---------------------------------------------------------------------------
+
+  const projectParam = {
+    type: 'string',
+    description: 'Absolute project directory containing project.json. Defaults to the plugin workspace.',
+  };
+
+  const diffNodeSchema = {
+    type: 'object',
+    properties: {
+      key: { type: 'string' },
+      id: { type: 'string' },
+      type: { type: 'string' },
+      rect: { type: 'array', items: { type: 'number' } },
+      text: { type: 'string' },
+    },
+    additionalProperties: false,
+  };
+
+  const gestureOutputSchema = {
+    type: 'object',
+    properties: {
+      ok: { type: 'boolean' },
+      viewBefore: { type: 'string' },
+      viewAfter: { type: 'string' },
+      viewChanged: { type: 'boolean' },
+      targetId: { type: 'string' },
+      targetHit: { type: 'string' },
+      targetCenter: { type: 'array', items: { type: 'number' } },
+      settledStable: { type: 'boolean' },
+      settledFrames: { type: 'number' },
+      settledMs: { type: 'number' },
+      settledFps: { type: 'number' },
+      added: { type: 'array', items: diffNodeSchema },
+      removed: { type: 'array', items: diffNodeSchema },
+      changed: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            key: { type: 'string' },
+            id: { type: 'string' },
+            field: { type: 'string' },
+            before: { type: 'string' },
+            after: { type: 'string' },
+          },
+          additionalProperties: false,
+        },
+      },
+    },
+    additionalProperties: false,
+  };
+
+  function renderGesture(label, value) {
+    const lines = [`HoneyGUI: ${label}完成${value?.targetHit ? `（命中 ${value.targetHit}）` : ''}`];
+    if (value?.viewChanged) {
+      lines.push(`- 页面切换：${value.viewBefore || '(空)'} → ${value.viewAfter || '(空)'}`);
+    } else {
+      lines.push(`- 当前页面：${value?.viewAfter || '(空)'}`);
+    }
+    lines.push(`- 稳定：${value?.settledStable ? '是' : '否'}（${value?.settledMs ?? 0} ms，${value?.settledFrames ?? 0} 帧）`);
+    const added = value?.added ?? [];
+    const removed = value?.removed ?? [];
+    const changed = value?.changed ?? [];
+    if (added.length === 0 && removed.length === 0 && changed.length === 0) {
+      lines.push('- 画面控件树没有变化');
+    }
+    for (const item of added.slice(0, 12)) lines.push(`+ 新增 ${item.id || '(无名)'} · ${item.type} @ [${item.rect.join(',')}]${item.text ? ` "${item.text}"` : ''}`);
+    for (const item of removed.slice(0, 12)) lines.push(`- 移除 ${item.id || '(无名)'} · ${item.type}`);
+    for (const item of changed.slice(0, 20)) lines.push(`~ ${item.id || '(无名)'} ${item.field}: ${item.before} → ${item.after}`);
+    return text(lines.join('\n'));
+  }
+
+  async function runGestureCommand(dir, pathUrl, payload) {
+    await ensureSimReady(dir);
+    const before = await simStateSnapshot(dir);
+    const result = await simJson(dir, 'POST', pathUrl, payload);
+    const after = await simStateSnapshot(dir);
+    const diff = diffSnapshots(before, after);
+    return {
+      ok: true,
+      viewBefore: String(before.view ?? ''),
+      viewAfter: String(after.view ?? ''),
+      viewChanged: String(before.view ?? '') !== String(after.view ?? ''),
+      targetId: String(result.target?.id ?? ''),
+      targetHit: String(result.target?.hit ?? ''),
+      targetCenter: Array.isArray(result.target?.center) ? result.target.center.map(Number) : [0, 0],
+      settledStable: result.settled?.stable === true,
+      settledFrames: Number(result.settled?.frames ?? 0),
+      settledMs: Number(result.settled?.ms ?? 0),
+      settledFps: Number(result.settled?.fps ?? 0),
+      added: diff.added,
+      removed: diff.removed,
+      changed: diff.changed,
+    };
+  }
+
+  ctx.effect(() => ctx.tools.register({
+    name: 'honeygui_simulate',
+    description:
+      'Compile a HoneyGUI project with the local toolchain and launch the simulator window with its runtime inspect server. '
+      + 'After this succeeds, honeygui_sim_state / tap / drag / screenshot work against the running simulator. '
+      + 'Use it to verify runtime behaviour (layout, navigation, callbacks) instead of only compiling.',
+    parameters: {
+      type: 'object',
+      properties: { project: projectParam },
+      additionalProperties: false,
+    },
+    output: {
+      schema: {
+        type: 'object',
+        properties: {
+          ok: { type: 'boolean' },
+          state: { type: 'string' },
+          error: { type: 'string' },
+          hint: { type: 'string' },
+        },
+        additionalProperties: false,
+      },
+      render(_args, value) {
+        if (value?.ok) return text('HoneyGUI: 仿真已启动，可以读取控件树、注入点击或截图。');
+        return text(`HoneyGUI: 仿真没有启动——${value?.hint || value?.error || '未知错误'}`);
+      },
+    },
+    timeoutMs: 900000,
+    async execute(args) {
+      const dir = projectOf(args?.project);
+      return buildAndLaunch(dir);
+    },
+  }), 'honeygui: simulate tool');
+
+  ctx.effect(() => ctx.tools.register({
+    name: 'honeygui_sim_state',
+    description:
+      'Read the live widget tree from the running simulator: current view, screen size, draw frame counter, whether the screen '
+      + 'is stable, and every widget with its absolute screen rect, parent-relative rect, hidden/active flags, opacity and text. '
+      + 'Optional id returns the matching subtree(s); depth limits the levels; visibleOnly=1 drops hidden subtrees. '
+      + 'Use it to check what the running UI really shows instead of guessing from HML.',
+    parameters: {
+      type: 'object',
+      properties: {
+        project: projectParam,
+        id: { type: 'string', description: 'Only return widgets whose id matches this name (all matches under matches).' },
+        depth: { type: 'number', description: 'Maximum levels to include below the returned nodes; omit for the whole tree.' },
+        visibleOnly: { type: 'boolean', description: 'Skip hidden widgets and their subtrees. Default false.' },
+      },
+      additionalProperties: false,
+    },
+    output: {
+      schema: {
+        type: 'object',
+        properties: {
+          ok: { type: 'boolean' },
+          view: { type: 'string' },
+          width: { type: 'number' },
+          height: { type: 'number' },
+          frame: { type: 'number' },
+          stable: { type: 'boolean' },
+          state: { type: 'string' },
+        },
+        additionalProperties: false,
+      },
+      render(_args, value) {
+        const count = typeof value?.state === 'string' ? (value.state.match(/"type":/g) ?? []).length : 0;
+        return text(`HoneyGUI: 仿真状态（页面 ${value?.view || '(空)'}，${value?.width ?? 0}×${value?.height ?? 0}，帧 ${value?.frame ?? 0}，`
+          + `${value?.stable ? '画面稳定' : '画面在变化'}，${count} 个节点）`);
+      },
+    },
+    timeoutMs: 30000,
+    async execute(args) {
+      const dir = projectOf(args?.project);
+      await ensureSimReady(dir);
+      const query = new URLSearchParams();
+      if (args?.id) query.set('id', String(args.id));
+      if (Number.isFinite(args?.depth) && args.depth >= 0) query.set('depth', String(Math.floor(args.depth)));
+      if (args?.visibleOnly === true) query.set('visibleOnly', '1');
+      const state = await simStateSnapshot(dir, query.toString());
+      return {
+        ok: true,
+        view: String(state.view ?? ''),
+        width: Number(state.screen?.width ?? 0),
+        height: Number(state.screen?.height ?? 0),
+        frame: Number(state.frame ?? 0),
+        stable: state.stable === true,
+        state: JSON.stringify(state),
+      };
+    },
+  }), 'honeygui: sim state tool');
+
+  ctx.effect(() => ctx.tools.register({
+    name: 'honeygui_sim_tap',
+    description:
+      'Tap a widget in the running simulator: give its id (center of its absolute rect) or x/y screen coordinates. '
+      + 'Sends touch down/up through the same path as real touch input, waits for the screen to settle, and returns the target, '
+      + 'settle info, current view and the widget-tree diff (added/removed/changed nodes) caused by the tap. '
+      + 'Use it to verify navigation, callbacks and layout changes after editing HML.',
+    parameters: {
+      type: 'object',
+      properties: {
+        project: projectParam,
+        id: { type: 'string', description: 'Widget id to tap (center of its on-screen rect).' },
+        x: { type: 'number', description: 'Screen x coordinate, used with y when id is omitted.' },
+        y: { type: 'number', description: 'Screen y coordinate, used with x when id is omitted.' },
+        holdMs: { type: 'number', description: 'Optional hold duration between touch down and up, in ms.' },
+      },
+      additionalProperties: false,
+    },
+    output: { schema: gestureOutputSchema, render(_args, value) { return renderGesture('点击', value); } },
+    timeoutMs: 30000,
+    async execute(args) {
+      const dir = projectOf(args?.project);
+      const payload = {};
+      if (args?.id) payload.id = String(args.id);
+      const hasXY = Number.isFinite(args?.x) && Number.isFinite(args?.y);
+      if (hasXY) {
+        payload.x = Math.round(Number(args.x));
+        payload.y = Math.round(Number(args.y));
+      }
+      if (!payload.id && !hasXY) {
+        throw new Error('honeygui_sim_tap 需要 id，或同时给出 x 和 y');
+      }
+      if (Number.isFinite(args?.holdMs)) payload.holdMs = Math.round(Number(args.holdMs));
+      return runGestureCommand(dir, '/tap', payload);
+    },
+  }), 'honeygui: sim tap tool');
+
+  ctx.effect(() => ctx.tools.register({
+    name: 'honeygui_sim_drag',
+    description:
+      'Drag in the running simulator from one point (widget id or x/y) to another, waiting for the screen to settle. '
+      + 'Returns the target, settle info, current view and the widget-tree diff. Use it to verify sliders, lists, swipes and swipe-to-switch views.',
+    parameters: {
+      type: 'object',
+      properties: {
+        project: projectParam,
+        fromId: { type: 'string', description: 'Widget id to start the drag from (its center).' },
+        fromX: { type: 'number', description: 'Start x (with fromY) when fromId is omitted.' },
+        fromY: { type: 'number', description: 'Start y (with fromX) when fromId is omitted.' },
+        toId: { type: 'string', description: 'Widget id to end the drag on (its center).' },
+        toX: { type: 'number', description: 'End x (with toY) when toId is omitted.' },
+        toY: { type: 'number', description: 'End y (with toX) when toId is omitted.' },
+        durationMs: { type: 'number', description: 'Drag duration in ms. Default 200.' },
+      },
+      additionalProperties: false,
+    },
+    output: { schema: gestureOutputSchema, render(_args, value) { return renderGesture('拖拽', value); } },
+    timeoutMs: 30000,
+    async execute(args) {
+      const dir = projectOf(args?.project);
+      let from;
+      if (args?.fromId) from = { id: String(args.fromId) };
+      else if (Number.isFinite(args?.fromX) && Number.isFinite(args?.fromY)) from = { x: Math.round(Number(args.fromX)), y: Math.round(Number(args.fromY)) };
+      else throw new Error('honeygui_sim_drag 需要 fromId，或同时给出 fromX 和 fromY');
+      let to;
+      if (args?.toId) to = { id: String(args.toId) };
+      else if (Number.isFinite(args?.toX) && Number.isFinite(args?.toY)) to = { x: Math.round(Number(args.toX)), y: Math.round(Number(args.toY)) };
+      else throw new Error('honeygui_sim_drag 需要 toId，或同时给出 toX 和 toY');
+      const payload = { from, to };
+      if (Number.isFinite(args?.durationMs)) payload.durationMs = Math.max(1, Math.round(Number(args.durationMs)));
+      return runGestureCommand(dir, '/drag', payload);
+    },
+  }), 'honeygui: sim drag tool');
+
+  ctx.effect(() => ctx.tools.register({
+    name: 'honeygui_sim_wait',
+    description:
+      'Wait in the running simulator: either a fixed number of milliseconds, or until the screen stops changing (settle) '
+      + 'with a timeout. Use settle to let animations or timers finish before reading state or taking a screenshot.',
+    parameters: {
+      type: 'object',
+      properties: {
+        project: projectParam,
+        ms: { type: 'number', description: 'Fixed wait in milliseconds.' },
+        settle: { type: 'boolean', description: 'Wait until the screen stops redrawing.' },
+        timeoutMs: { type: 'number', description: 'Timeout for settle in ms. Default 2000.' },
+      },
+      additionalProperties: false,
+    },
+    output: {
+      schema: {
+        type: 'object',
+        properties: {
+          ok: { type: 'boolean' },
+          waitedMs: { type: 'number' },
+          settledStable: { type: 'boolean' },
+          settledFrames: { type: 'number' },
+          settledMs: { type: 'number' },
+        },
+        additionalProperties: false,
+      },
+      render(_args, value) {
+        return text(`HoneyGUI: 等待完成（${value?.waitedMs ?? value?.settledMs ?? 0} ms${value?.settledStable === false ? '，画面仍在变化' : ''}）`);
+      },
+    },
+    timeoutMs: 30000,
+    async execute(args) {
+      const dir = projectOf(args?.project);
+      await ensureSimReady(dir);
+      const payload = args?.settle === true
+        ? { settle: true, timeoutMs: Number.isFinite(args?.timeoutMs) ? Math.max(1, Math.round(Number(args.timeoutMs))) : 2000 }
+        : { ms: Number.isFinite(args?.ms) ? Math.max(0, Math.round(Number(args.ms))) : 0 };
+      const result = await simJson(dir, 'POST', '/wait', payload);
+      const settled = result.settled;
+      return {
+        ok: true,
+        waitedMs: Number(result.waitedMs ?? settled?.ms ?? 0),
+        settledStable: settled ? settled.stable === true : true,
+        settledFrames: Number(settled?.frames ?? 0),
+        settledMs: Number(settled?.ms ?? 0),
+      };
+    },
+  }), 'honeygui: sim wait tool');
+
+  ctx.effect(() => ctx.tools.register({
+    name: 'honeygui_sim_screenshot',
+    description:
+      'Capture the running simulator frame (whole screen, one widget by id, or an x,y,w,h rect) and save it as a PNG file '
+      + 'under the project. Prefer honeygui_sim_state for layout/logic checks (text only); use a screenshot when pixels matter: '
+      + 'custom drawing, images, fonts, styles, effects. The returned path can be opened with the Read tool.',
+    parameters: {
+      type: 'object',
+      properties: {
+        project: projectParam,
+        id: { type: 'string', description: 'Capture only the on-screen rect of this widget.' },
+        rect: { type: 'string', description: 'Capture only this rect, formatted as x,y,w,h.' },
+      },
+      additionalProperties: false,
+    },
+    output: {
+      schema: {
+        type: 'object',
+        properties: {
+          ok: { type: 'boolean' },
+          path: { type: 'string' },
+          width: { type: 'number' },
+          height: { type: 'number' },
+        },
+        additionalProperties: false,
+      },
+      render(_args, value) {
+        return text(`HoneyGUI: 已截图 ${value?.width ?? 0}×${value?.height ?? 0} → ${value?.path ?? ''}`);
+      },
+    },
+    timeoutMs: 30000,
+    async execute(args) {
+      const dir = projectOf(args?.project);
+      await ensureSimReady(dir);
+      const query = new URLSearchParams();
+      if (args?.id) query.set('id', String(args.id));
+      if (args?.rect) query.set('rect', String(args.rect));
+      const urlPath = `/screenshot${query.toString() ? `?${query.toString()}` : ''}`;
+      const res = await simRequest(dir, 'GET', urlPath);
+      if (res.status !== 200 || !String(res.headers['content-type'] ?? '').startsWith('application/octet-stream')) {
+        let message = `HTTP_${res.status}`;
+        try {
+          const parsed = JSON.parse(res.body.toString('utf8'));
+          message = `${parsed?.error?.code ?? message}: ${parsed?.error?.message ?? ''}`;
+        } catch { /* not JSON */ }
+        throw new Error(message);
+      }
+      const width = Number(res.headers['x-width'] ?? 0);
+      const height = Number(res.headers['x-height'] ?? 0);
+      if (!(width > 0 && height > 0) || res.body.length < width * height * 4) {
+        throw new Error('仿真返回的帧数据不完整');
+      }
+      const png = encodePng(width, height, res.body);
+      const outDir = path.join(dir, '.honeygui', 'sim');
+      fs.mkdirSync(outDir, { recursive: true });
+      const file = path.join(outDir, `shot-${Date.now()}.png`);
+      fs.writeFileSync(file, png);
+      return { ok: true, path: file, width, height };
+    },
+  }), 'honeygui: sim screenshot tool');
+
+  ctx.effect(() => ctx.tools.register({
+    name: 'honeygui_sim_log',
+    description:
+      'Read the output of the simulator started by this plugin (gui_log / printf from the engine and the project C code): '
+      + 'the last lines, optionally filtered by a substring, plus whether the simulator is still running and its exit code. '
+      + 'Use it to check runtime errors, assertions ("assertion failed"), missing views or resources, and your own debug prints '
+      + 'after honeygui_simulate, a tap or a drag.',
+    parameters: {
+      type: 'object',
+      properties: {
+        project: projectParam,
+        lines: { type: 'number', description: 'How many of the last lines to return. Default 80, max 500.' },
+        grep: { type: 'string', description: 'Only return lines containing this text (case-insensitive).' },
+      },
+      additionalProperties: false,
+    },
+    output: {
+      schema: {
+        type: 'object',
+        properties: {
+          ok: { type: 'boolean' },
+          running: { type: 'boolean' },
+          exitCode: { type: 'number' },
+          total: { type: 'number' },
+          path: { type: 'string' },
+          lines: { type: 'array', items: { type: 'string' } },
+        },
+        additionalProperties: false,
+      },
+      render(_args, value) {
+        const lines = value?.lines ?? [];
+        const state = value?.running ? '运行中' : (typeof value?.exitCode === 'number' && value.exitCode >= 0 ? `已退出（code ${value.exitCode}）` : '未运行');
+        const head = `HoneyGUI: 仿真日志（${state}，返回 ${lines.length} / ${value?.total ?? 0} 行）`;
+        return text(lines.length > 0 ? `${head}\n${lines.join('\n')}` : `${head}\n（没有日志）`);
+      },
+    },
+    timeoutMs: 15000,
+    async execute(args) {
+      const dir = projectOf(args?.project);
+      const limit = Math.max(1, Math.min(500, Number.isFinite(args?.lines) ? Math.floor(Number(args.lines)) : 80));
+      const needle = args?.grep ? String(args.grep).toLowerCase() : '';
+      const log = simLogs.get(dir);
+      let all;
+      let logPath = path.join(dir, 'build', 'sim.log');
+      if (log) {
+        all = log.partial ? [...log.lines, log.partial] : [...log.lines];
+        logPath = log.path || logPath;
+      } else {
+        // 插件重载后内存里没有了：退回读上一次落盘的日志
+        try {
+          all = stripAnsi(fs.readFileSync(logPath, 'utf8')).split(/\r?\n/);
+        } catch {
+          all = [];
+        }
+      }
+      const filtered = (needle ? all.filter(line => line.toLowerCase().includes(needle)) : all)
+        .filter(line => line.trim() !== '');
+      return {
+        ok: true,
+        running: runningSimulators.has(dir),
+        exitCode: log && typeof log.exitCode === 'number' ? log.exitCode : -1,
+        total: filtered.length,
+        path: fs.existsSync(logPath) ? logPath : '',
+        lines: filtered.slice(-limit).map(line => (line.length > 400 ? `${line.slice(0, 400)}…` : line)),
+      };
+    },
+  }), 'honeygui: sim log tool');
 
   ctx.effect(() => ctx.tools.register({
     name: 'honeygui_selection',

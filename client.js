@@ -225,6 +225,9 @@ window.__ModuleLoader__.load({
     const PACKAGE_NAME = 'dsh-honeygui-designer';
     const TAB_ID = 'dsh-honeygui-designer/tab';
     const TAB_KIND = 'honeygui-designer';
+    /** 仿真视图：右侧栏第二种 tab，显示正在运行的仿真画面、日志与控件树 */
+    const SIM_TAB_ID = 'dsh-honeygui-designer/sim-tab';
+    const SIM_TAB_KIND = 'honeygui-sim';
 
     /**
      * 每个会话一份设计器：右侧面板本来就是每会话一个，tab 声明了 keepMounted，
@@ -282,6 +285,38 @@ window.__ModuleLoader__.load({
         h('path', { d: 'M9 9v11' }),
         h('path', { d: 'M12.5 12.5l4 1.2-1.7 1.1 1.4 2.2-1.2.8-1.4-2.2-1.4 1z' }),
       );
+    }
+
+    /** 仿真视图图标：一块屏幕 + 播放三角 */
+    function SimGlyph(props) {
+      const size = props && props.size ? props.size : 18;
+      return h('svg', {
+        viewBox: '0 0 24 24',
+        width: size,
+        height: size,
+        fill: 'none',
+        stroke: 'currentColor',
+        strokeWidth: 1.7,
+        strokeLinecap: 'round',
+        strokeLinejoin: 'round',
+        'aria-hidden': true,
+        style: { display: 'block' },
+      },
+        h('rect', { x: 4, y: 3, width: 16, height: 14, rx: 2.5 }),
+        h('path', { d: 'M10.5 7.5v5l4-2.5z' }),
+        h('path', { d: 'M9 21h6M12 17v4' }),
+      );
+    }
+
+    /** 仿真视图页面地址：设计服务的 /sim-panel，按工程目录区分 */
+    function simPanelUrl(baseUrl, ws) {
+      try {
+        const url = new URL('/sim-panel', baseUrl);
+        if (ws) url.searchParams.set('ws', ws);
+        return url.toString();
+      } catch {
+        return baseUrl;
+      }
     }
 
     /** 按需取 DSH 服务：某个服务缺席时关联功能退化成「只开设计器」，插件本身照常加载 */
@@ -1172,6 +1207,128 @@ html[data-platform='darwin'][data-fullscreen] [data-hg-design-header]{height:38p
           name: 'sidebar.right.pane.tab.title',
           key: TAB_ID,
         }, TabTitle)), 'honeygui: tab title');
+
+        // ---- 仿真视图 tab：画面镜像 + 点击/拖动注入 + 日志 + 控件树（/sim-panel）----
+        ctx.effect(() => ctx.sidebarRightTabs.register({
+          id: SIM_TAB_ID,
+          kind: SIM_TAB_KIND,
+          priority: 'extension',
+          keepMounted: true,
+          title: () => '仿真',
+        }), 'honeygui: sim tab type');
+
+        function SimTabTitle() {
+          return h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 6 } },
+            h(SimGlyph, { size: 14 }), '仿真');
+        }
+
+        /** 仿真视图：开在该会话设计器所在的工程上；还没打开过设计器时问 Host 要工程 */
+        function SimTabBody(props) {
+          const sessionId = props && props.sessionId ? String(props.sessionId) : currentSessionId(ctx);
+          const initial = serviceUrl && projectOfDesigner(sessionId)
+            ? simPanelUrl(serviceUrl, projectOfDesigner(sessionId))
+            : null;
+          const [src, setSrc] = React.useState(initial);
+          React.useEffect(() => {
+            if (src) return undefined;
+            let cancelled = false;
+            // 设计器记住的工程优先；没有就把会话工作目录交给 Host，由它确认是不是工程并兜底
+            const remembered = projectOfDesigner(sessionId);
+            const candidate = remembered || binding.projectOfSession(sessionId, readState(ctx));
+            fetchDesignerUrl(ctx, candidate).then(result => {
+              if (cancelled || !result.ok) return;
+              serviceUrl = serviceUrl || result.url;
+              setSrc(simPanelUrl(serviceUrl, remembered || result.workspace || candidate));
+            });
+            return () => { cancelled = true; };
+          }, []);
+          if (!src) {
+            return h('div', {
+              style: { display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', opacity: 0.7, fontSize: 13 },
+            }, '正在加载仿真视图…');
+          }
+          return h('iframe', {
+            src,
+            title: 'HoneyGUI 仿真',
+            style: { width: '100%', height: '100%', border: '0', display: 'block', background: '#15181d' },
+          });
+        }
+
+        ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({
+          name: 'sidebar.right.pane.tab',
+          key: SIM_TAB_ID,
+        }, SimTabBody)), 'honeygui: sim tab body');
+
+        ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab.title', () => ctx.slots.register({
+          name: 'sidebar.right.pane.tab.title',
+          key: SIM_TAB_ID,
+        }, SimTabTitle)), 'honeygui: sim tab title');
+
+        /**
+         * 会话头部「仿真视图」按钮：在右侧栏打开（或切到）仿真 tab。
+         * 它依附于设计器：只在这个会话用过设计器、且该工程的仿真正在运行时出现，
+         * 仿真没开时不占位置，免得用户点进去只看到「仿真没有在运行」。
+         */
+        function SimViewToggle(props) {
+          const sessionId = props && props.sessionId ? String(props.sessionId) : currentSessionId(ctx);
+          const project = sessionId ? projectOfDesigner(sessionId) : undefined;
+          const [running, setRunning] = React.useState(false);
+          React.useEffect(() => {
+            if (!project) {
+              setRunning(false);
+              return undefined;
+            }
+            let cancelled = false;
+            const check = async () => {
+              try {
+                const response = await fetch(`/plugins/honeygui/sim-status?project=${encodeURIComponent(project)}`, { cache: 'no-store' });
+                const data = response.ok ? await response.json() : null;
+                if (!cancelled) setRunning(Boolean(data && data.running));
+              } catch {
+                if (!cancelled) setRunning(false);
+              }
+            };
+            void check();
+            const timer = setInterval(() => {
+              if (!document.hidden) void check();
+            }, 2000);
+            return () => {
+              cancelled = true;
+              clearInterval(timer);
+            };
+          }, [project]);
+          if (!running || !ctx.sidebarRight || typeof ctx.sidebarRight.openTab !== 'function') {
+            return null;
+          }
+          return h('button', {
+            type: 'button',
+            title: '仿真正在运行：在右侧栏查看并操作它（画面、日志、控件树）',
+            onClick: () => {
+              try {
+                ctx.sidebarRight.openTab(SIM_TAB_KIND);
+              } catch (error) {
+                console.warn('[honeygui] 打开仿真视图失败', error);
+              }
+            },
+            style: {
+              display: 'inline-flex', alignItems: 'center', gap: 4, padding: '2px 8px', fontSize: 12,
+              border: '1px solid var(--border-color, rgba(127,127,127,.35))', borderRadius: 6,
+              background: 'transparent', color: 'inherit', cursor: 'pointer',
+            },
+          },
+            h('span', {
+              'aria-hidden': true,
+              style: { width: 6, height: 6, borderRadius: '50%', background: '#6fcf97', flex: 'none' },
+            }),
+            h(SimGlyph, { size: 13 }),
+            '仿真视图');
+        }
+
+        ctx.effect(() => ctx.slots.inject('conversation.session.header.actions', () => ctx.slots.register({
+          name: 'conversation.session.header.actions',
+          id: 'honeygui-sim-view-toggle',
+          order: 46,
+        }, SimViewToggle)), 'honeygui: sim view toggle');
 
         /** 左侧栏那一行的图标；size/active 由侧栏给 */
         function PanelIcon(props) {

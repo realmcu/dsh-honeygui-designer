@@ -62,9 +62,9 @@ var init_vscode = __esm({
   }
 });
 
-// node_modules/fast-xml-parser/src/util.js
+// ../HoneyDesigner/node_modules/fast-xml-parser/src/util.js
 var require_util = __commonJS({
-  "node_modules/fast-xml-parser/src/util.js"(exports) {
+  "../HoneyDesigner/node_modules/fast-xml-parser/src/util.js"(exports) {
     "use strict";
     var nameStartChar = ":A-Za-z_\\u00C0-\\u00D6\\u00D8-\\u00F6\\u00F8-\\u02FF\\u0370-\\u037D\\u037F-\\u1FFF\\u200C-\\u200D\\u2070-\\u218F\\u2C00-\\u2FEF\\u3001-\\uD7FF\\uF900-\\uFDCF\\uFDF0-\\uFFFD";
     var nameChar = nameStartChar + "\\-.\\d\\u00B7\\u0300-\\u036F\\u203F-\\u2040";
@@ -121,9 +121,9 @@ var require_util = __commonJS({
   }
 });
 
-// node_modules/fast-xml-parser/src/validator.js
+// ../HoneyDesigner/node_modules/fast-xml-parser/src/validator.js
 var require_validator = __commonJS({
-  "node_modules/fast-xml-parser/src/validator.js"(exports) {
+  "../HoneyDesigner/node_modules/fast-xml-parser/src/validator.js"(exports) {
     "use strict";
     var util = require_util();
     var defaultOptions = {
@@ -433,9 +433,9 @@ var require_validator = __commonJS({
   }
 });
 
-// node_modules/fast-xml-parser/src/xmlparser/OptionsBuilder.js
+// ../HoneyDesigner/node_modules/fast-xml-parser/src/xmlparser/OptionsBuilder.js
 var require_OptionsBuilder = __commonJS({
-  "node_modules/fast-xml-parser/src/xmlparser/OptionsBuilder.js"(exports) {
+  "../HoneyDesigner/node_modules/fast-xml-parser/src/xmlparser/OptionsBuilder.js"(exports) {
     var defaultOptions = {
       preserveOrder: false,
       attributeNamePrefix: "@_",
@@ -488,9 +488,9 @@ var require_OptionsBuilder = __commonJS({
   }
 });
 
-// node_modules/fast-xml-parser/src/xmlparser/xmlNode.js
+// ../HoneyDesigner/node_modules/fast-xml-parser/src/xmlparser/xmlNode.js
 var require_xmlNode = __commonJS({
-  "node_modules/fast-xml-parser/src/xmlparser/xmlNode.js"(exports, module) {
+  "../HoneyDesigner/node_modules/fast-xml-parser/src/xmlparser/xmlNode.js"(exports, module) {
     "use strict";
     var XmlNode = class {
       constructor(tagname) {
@@ -515,9 +515,9 @@ var require_xmlNode = __commonJS({
   }
 });
 
-// node_modules/fast-xml-parser/src/xmlparser/DocTypeReader.js
+// ../HoneyDesigner/node_modules/fast-xml-parser/src/xmlparser/DocTypeReader.js
 var require_DocTypeReader = __commonJS({
-  "node_modules/fast-xml-parser/src/xmlparser/DocTypeReader.js"(exports, module) {
+  "../HoneyDesigner/node_modules/fast-xml-parser/src/xmlparser/DocTypeReader.js"(exports, module) {
     var util = require_util();
     function readDocType(xmlData, i) {
       const entities = {};
@@ -614,9 +614,9 @@ var require_DocTypeReader = __commonJS({
   }
 });
 
-// node_modules/strnum/strnum.js
+// ../HoneyDesigner/node_modules/strnum/strnum.js
 var require_strnum = __commonJS({
-  "node_modules/strnum/strnum.js"(exports, module) {
+  "../HoneyDesigner/node_modules/strnum/strnum.js"(exports, module) {
     var hexRegex = /^[-+]?0x[a-fA-F0-9]+$/;
     var numRegex = /^([\-\+])?(0*)([0-9]*(\.[0-9]*)?)$/;
     var consider = {
@@ -702,9 +702,9 @@ var require_strnum = __commonJS({
   }
 });
 
-// node_modules/fast-xml-parser/src/ignoreAttributes.js
+// ../HoneyDesigner/node_modules/fast-xml-parser/src/ignoreAttributes.js
 var require_ignoreAttributes = __commonJS({
-  "node_modules/fast-xml-parser/src/ignoreAttributes.js"(exports, module) {
+  "../HoneyDesigner/node_modules/fast-xml-parser/src/ignoreAttributes.js"(exports, module) {
     function getIgnoreAttributesFn(ignoreAttributes) {
       if (typeof ignoreAttributes === "function") {
         return ignoreAttributes;
@@ -727,9 +727,9 @@ var require_ignoreAttributes = __commonJS({
   }
 });
 
-// node_modules/fast-xml-parser/src/xmlparser/OrderedObjParser.js
+// ../HoneyDesigner/node_modules/fast-xml-parser/src/xmlparser/OrderedObjParser.js
 var require_OrderedObjParser = __commonJS({
-  "node_modules/fast-xml-parser/src/xmlparser/OrderedObjParser.js"(exports, module) {
+  "../HoneyDesigner/node_modules/fast-xml-parser/src/xmlparser/OrderedObjParser.js"(exports, module) {
     "use strict";
     var util = require_util();
     var xmlNode = require_xmlNode();
@@ -1222,9 +1222,9 @@ var require_OrderedObjParser = __commonJS({
   }
 });
 
-// node_modules/fast-xml-parser/src/xmlparser/node2json.js
+// ../HoneyDesigner/node_modules/fast-xml-parser/src/xmlparser/node2json.js
 var require_node2json = __commonJS({
-  "node_modules/fast-xml-parser/src/xmlparser/node2json.js"(exports) {
+  "../HoneyDesigner/node_modules/fast-xml-parser/src/xmlparser/node2json.js"(exports) {
     "use strict";
     function prettify(node, options) {
       return compress(node, options);
@@ -1309,9 +1309,9 @@ var require_node2json = __commonJS({
   }
 });
 
-// node_modules/fast-xml-parser/src/xmlparser/XMLParser.js
+// ../HoneyDesigner/node_modules/fast-xml-parser/src/xmlparser/XMLParser.js
 var require_XMLParser = __commonJS({
-  "node_modules/fast-xml-parser/src/xmlparser/XMLParser.js"(exports, module) {
+  "../HoneyDesigner/node_modules/fast-xml-parser/src/xmlparser/XMLParser.js"(exports, module) {
     var { buildOptions } = require_OptionsBuilder();
     var OrderedObjParser = require_OrderedObjParser();
     var { prettify } = require_node2json();
@@ -1367,9 +1367,9 @@ var require_XMLParser = __commonJS({
   }
 });
 
-// node_modules/fast-xml-parser/src/xmlbuilder/orderedJs2Xml.js
+// ../HoneyDesigner/node_modules/fast-xml-parser/src/xmlbuilder/orderedJs2Xml.js
 var require_orderedJs2Xml = __commonJS({
-  "node_modules/fast-xml-parser/src/xmlbuilder/orderedJs2Xml.js"(exports, module) {
+  "../HoneyDesigner/node_modules/fast-xml-parser/src/xmlbuilder/orderedJs2Xml.js"(exports, module) {
     var EOL2 = "\n";
     function toXml(jArray, options) {
       let indentation = "";
@@ -1492,9 +1492,9 @@ var require_orderedJs2Xml = __commonJS({
   }
 });
 
-// node_modules/fast-xml-parser/src/xmlbuilder/json2xml.js
+// ../HoneyDesigner/node_modules/fast-xml-parser/src/xmlbuilder/json2xml.js
 var require_json2xml = __commonJS({
-  "node_modules/fast-xml-parser/src/xmlbuilder/json2xml.js"(exports, module) {
+  "../HoneyDesigner/node_modules/fast-xml-parser/src/xmlbuilder/json2xml.js"(exports, module) {
     "use strict";
     var buildFromOrderedJs = require_orderedJs2Xml();
     var getIgnoreAttributesFn = require_ignoreAttributes();
@@ -1738,9 +1738,9 @@ var require_json2xml = __commonJS({
   }
 });
 
-// node_modules/fast-xml-parser/src/fxp.js
+// ../HoneyDesigner/node_modules/fast-xml-parser/src/fxp.js
 var require_fxp = __commonJS({
-  "node_modules/fast-xml-parser/src/fxp.js"(exports, module) {
+  "../HoneyDesigner/node_modules/fast-xml-parser/src/fxp.js"(exports, module) {
     "use strict";
     var validator = require_validator();
     var XMLParser2 = require_XMLParser();
@@ -1753,7 +1753,7 @@ var require_fxp = __commonJS({
   }
 });
 
-// src/shared/viewTransition.ts
+// ../HoneyDesigner/src/shared/viewTransition.ts
 function readViewTransition(switchInStyle) {
   if (typeof switchInStyle !== "string") {
     return null;
@@ -1769,7 +1769,7 @@ function engineSwitchStyles(switchOutStyle, switchInStyle) {
 }
 var VIEW_TRANSITION_PRESETS, PRESET_ALIASES, VIEW_TRANSITION_NAMES, SPRING_OMEGA, VIEW_TRANSITION_PROFILES, EASE_OUT_BACK_OVERSHOOT, ENGINE_FALLBACK;
 var init_viewTransition = __esm({
-  "src/shared/viewTransition.ts"() {
+  "../HoneyDesigner/src/shared/viewTransition.ts"() {
     "use strict";
     VIEW_TRANSITION_PRESETS = [
       "SWITCH_IN_DEPTH_ZOOM",
@@ -1834,7 +1834,7 @@ var init_viewTransition = __esm({
   }
 });
 
-// src/shared/sharedElement.ts
+// ../HoneyDesigner/src/shared/sharedElement.ts
 function sharedTagOf(component) {
   const tag = component.data?.[SHARED_TAG_KEY];
   return typeof tag === "string" ? tag.trim() : "";
@@ -1886,13 +1886,13 @@ function collectSharedElementPairs(components) {
 }
 var SHARED_TAG_KEY;
 var init_sharedElement = __esm({
-  "src/shared/sharedElement.ts"() {
+  "../HoneyDesigner/src/shared/sharedElement.ts"() {
     "use strict";
     SHARED_TAG_KEY = "sharedTag";
   }
 });
 
-// src/codegen/honeygui/files/ViewTransitionGenerator.ts
+// ../HoneyDesigner/src/codegen/honeygui/files/ViewTransitionGenerator.ts
 function curveId(curve) {
   return curve === "spring" ? 2 : curve === "easeOutBack" ? 1 : 0;
 }
@@ -2703,7 +2703,7 @@ void hg_view_transition_switch(const char *target, uint8_t preset)
 }
 var HERO_END, DEFAULT_SWITCH_OUT, DEFAULT_SWITCH_IN;
 var init_ViewTransitionGenerator = __esm({
-  "src/codegen/honeygui/files/ViewTransitionGenerator.ts"() {
+  "../HoneyDesigner/src/codegen/honeygui/files/ViewTransitionGenerator.ts"() {
     "use strict";
     init_viewTransition();
     init_sharedElement();
@@ -2714,14 +2714,14 @@ var init_ViewTransitionGenerator = __esm({
   }
 });
 
-// src/codegen/honeygui/components/MenuCellularGenerator.ts
+// ../HoneyDesigner/src/codegen/honeygui/components/MenuCellularGenerator.ts
 var MenuCellularGenerator_exports = {};
 __export(MenuCellularGenerator_exports, {
   MenuCellularGenerator: () => MenuCellularGenerator
 });
 var MenuCellularGenerator;
 var init_MenuCellularGenerator = __esm({
-  "src/codegen/honeygui/components/MenuCellularGenerator.ts"() {
+  "../HoneyDesigner/src/codegen/honeygui/components/MenuCellularGenerator.ts"() {
     "use strict";
     init_ViewTransitionGenerator();
     MenuCellularGenerator = class {
@@ -2842,9 +2842,9 @@ var init_MenuCellularGenerator = __esm({
   }
 });
 
-// node_modules/pngjs/lib/chunkstream.js
+// ../HoneyDesigner/node_modules/pngjs/lib/chunkstream.js
 var require_chunkstream = __commonJS({
-  "node_modules/pngjs/lib/chunkstream.js"(exports, module) {
+  "../HoneyDesigner/node_modules/pngjs/lib/chunkstream.js"(exports, module) {
     "use strict";
     var util = __require("util");
     var Stream = __require("stream");
@@ -2980,9 +2980,9 @@ var require_chunkstream = __commonJS({
   }
 });
 
-// node_modules/pngjs/lib/interlace.js
+// ../HoneyDesigner/node_modules/pngjs/lib/interlace.js
 var require_interlace = __commonJS({
-  "node_modules/pngjs/lib/interlace.js"(exports) {
+  "../HoneyDesigner/node_modules/pngjs/lib/interlace.js"(exports) {
     "use strict";
     var imagePasses = [
       {
@@ -3063,9 +3063,9 @@ var require_interlace = __commonJS({
   }
 });
 
-// node_modules/pngjs/lib/paeth-predictor.js
+// ../HoneyDesigner/node_modules/pngjs/lib/paeth-predictor.js
 var require_paeth_predictor = __commonJS({
-  "node_modules/pngjs/lib/paeth-predictor.js"(exports, module) {
+  "../HoneyDesigner/node_modules/pngjs/lib/paeth-predictor.js"(exports, module) {
     "use strict";
     module.exports = function paethPredictor(left, above, upLeft) {
       let paeth = left + above - upLeft;
@@ -3083,9 +3083,9 @@ var require_paeth_predictor = __commonJS({
   }
 });
 
-// node_modules/pngjs/lib/filter-parse.js
+// ../HoneyDesigner/node_modules/pngjs/lib/filter-parse.js
 var require_filter_parse = __commonJS({
-  "node_modules/pngjs/lib/filter-parse.js"(exports, module) {
+  "../HoneyDesigner/node_modules/pngjs/lib/filter-parse.js"(exports, module) {
     "use strict";
     var interlaceUtils = require_interlace();
     var paethPredictor = require_paeth_predictor();
@@ -3224,9 +3224,9 @@ var require_filter_parse = __commonJS({
   }
 });
 
-// node_modules/pngjs/lib/filter-parse-async.js
+// ../HoneyDesigner/node_modules/pngjs/lib/filter-parse-async.js
 var require_filter_parse_async = __commonJS({
-  "node_modules/pngjs/lib/filter-parse-async.js"(exports, module) {
+  "../HoneyDesigner/node_modules/pngjs/lib/filter-parse-async.js"(exports, module) {
     "use strict";
     var util = __require("util");
     var ChunkStream = require_chunkstream();
@@ -3250,9 +3250,9 @@ var require_filter_parse_async = __commonJS({
   }
 });
 
-// node_modules/pngjs/lib/constants.js
+// ../HoneyDesigner/node_modules/pngjs/lib/constants.js
 var require_constants = __commonJS({
-  "node_modules/pngjs/lib/constants.js"(exports, module) {
+  "../HoneyDesigner/node_modules/pngjs/lib/constants.js"(exports, module) {
     "use strict";
     module.exports = {
       PNG_SIGNATURE: [137, 80, 78, 71, 13, 10, 26, 10],
@@ -3285,9 +3285,9 @@ var require_constants = __commonJS({
   }
 });
 
-// node_modules/pngjs/lib/crc.js
+// ../HoneyDesigner/node_modules/pngjs/lib/crc.js
 var require_crc = __commonJS({
-  "node_modules/pngjs/lib/crc.js"(exports, module) {
+  "../HoneyDesigner/node_modules/pngjs/lib/crc.js"(exports, module) {
     "use strict";
     var crcTable = [];
     (function() {
@@ -3325,9 +3325,9 @@ var require_crc = __commonJS({
   }
 });
 
-// node_modules/pngjs/lib/parser.js
+// ../HoneyDesigner/node_modules/pngjs/lib/parser.js
 var require_parser = __commonJS({
-  "node_modules/pngjs/lib/parser.js"(exports, module) {
+  "../HoneyDesigner/node_modules/pngjs/lib/parser.js"(exports, module) {
     "use strict";
     var constants2 = require_constants();
     var CrcCalculator = require_crc();
@@ -3546,9 +3546,9 @@ var require_parser = __commonJS({
   }
 });
 
-// node_modules/pngjs/lib/bitmapper.js
+// ../HoneyDesigner/node_modules/pngjs/lib/bitmapper.js
 var require_bitmapper = __commonJS({
-  "node_modules/pngjs/lib/bitmapper.js"(exports) {
+  "../HoneyDesigner/node_modules/pngjs/lib/bitmapper.js"(exports) {
     "use strict";
     var interlaceUtils = require_interlace();
     var pixelBppMapper = [
@@ -3794,9 +3794,9 @@ var require_bitmapper = __commonJS({
   }
 });
 
-// node_modules/pngjs/lib/format-normaliser.js
+// ../HoneyDesigner/node_modules/pngjs/lib/format-normaliser.js
 var require_format_normaliser = __commonJS({
-  "node_modules/pngjs/lib/format-normaliser.js"(exports, module) {
+  "../HoneyDesigner/node_modules/pngjs/lib/format-normaliser.js"(exports, module) {
     "use strict";
     function dePalette(indata, outdata, width, height, palette) {
       let pxPos = 0;
@@ -3875,9 +3875,9 @@ var require_format_normaliser = __commonJS({
   }
 });
 
-// node_modules/pngjs/lib/parser-async.js
+// ../HoneyDesigner/node_modules/pngjs/lib/parser-async.js
 var require_parser_async = __commonJS({
-  "node_modules/pngjs/lib/parser-async.js"(exports, module) {
+  "../HoneyDesigner/node_modules/pngjs/lib/parser-async.js"(exports, module) {
     "use strict";
     var util = __require("util");
     var zlib = __require("zlib");
@@ -4005,9 +4005,9 @@ var require_parser_async = __commonJS({
   }
 });
 
-// node_modules/pngjs/lib/bitpacker.js
+// ../HoneyDesigner/node_modules/pngjs/lib/bitpacker.js
 var require_bitpacker = __commonJS({
-  "node_modules/pngjs/lib/bitpacker.js"(exports, module) {
+  "../HoneyDesigner/node_modules/pngjs/lib/bitpacker.js"(exports, module) {
     "use strict";
     var constants2 = require_constants();
     module.exports = function(dataIn, width, height, options) {
@@ -4155,9 +4155,9 @@ var require_bitpacker = __commonJS({
   }
 });
 
-// node_modules/pngjs/lib/filter-pack.js
+// ../HoneyDesigner/node_modules/pngjs/lib/filter-pack.js
 var require_filter_pack = __commonJS({
-  "node_modules/pngjs/lib/filter-pack.js"(exports, module) {
+  "../HoneyDesigner/node_modules/pngjs/lib/filter-pack.js"(exports, module) {
     "use strict";
     var paethPredictor = require_paeth_predictor();
     function filterNone(pxData, pxPos, byteWidth, rawData, rawPos) {
@@ -4297,9 +4297,9 @@ var require_filter_pack = __commonJS({
   }
 });
 
-// node_modules/pngjs/lib/packer.js
+// ../HoneyDesigner/node_modules/pngjs/lib/packer.js
 var require_packer = __commonJS({
-  "node_modules/pngjs/lib/packer.js"(exports, module) {
+  "../HoneyDesigner/node_modules/pngjs/lib/packer.js"(exports, module) {
     "use strict";
     var constants2 = require_constants();
     var CrcStream = require_crc();
@@ -4397,9 +4397,9 @@ var require_packer = __commonJS({
   }
 });
 
-// node_modules/pngjs/lib/packer-async.js
+// ../HoneyDesigner/node_modules/pngjs/lib/packer-async.js
 var require_packer_async = __commonJS({
-  "node_modules/pngjs/lib/packer-async.js"(exports, module) {
+  "../HoneyDesigner/node_modules/pngjs/lib/packer-async.js"(exports, module) {
     "use strict";
     var util = __require("util");
     var Stream = __require("stream");
@@ -4439,9 +4439,9 @@ var require_packer_async = __commonJS({
   }
 });
 
-// node_modules/pngjs/lib/sync-inflate.js
+// ../HoneyDesigner/node_modules/pngjs/lib/sync-inflate.js
 var require_sync_inflate = __commonJS({
-  "node_modules/pngjs/lib/sync-inflate.js"(exports, module) {
+  "../HoneyDesigner/node_modules/pngjs/lib/sync-inflate.js"(exports, module) {
     "use strict";
     var assert = __require("assert").ok;
     var zlib = __require("zlib");
@@ -4576,9 +4576,9 @@ var require_sync_inflate = __commonJS({
   }
 });
 
-// node_modules/pngjs/lib/sync-reader.js
+// ../HoneyDesigner/node_modules/pngjs/lib/sync-reader.js
 var require_sync_reader = __commonJS({
-  "node_modules/pngjs/lib/sync-reader.js"(exports, module) {
+  "../HoneyDesigner/node_modules/pngjs/lib/sync-reader.js"(exports, module) {
     "use strict";
     var SyncReader = module.exports = function(buffer) {
       this._buffer = buffer;
@@ -4614,9 +4614,9 @@ var require_sync_reader = __commonJS({
   }
 });
 
-// node_modules/pngjs/lib/filter-parse-sync.js
+// ../HoneyDesigner/node_modules/pngjs/lib/filter-parse-sync.js
 var require_filter_parse_sync = __commonJS({
-  "node_modules/pngjs/lib/filter-parse-sync.js"(exports) {
+  "../HoneyDesigner/node_modules/pngjs/lib/filter-parse-sync.js"(exports) {
     "use strict";
     var SyncReader = require_sync_reader();
     var Filter = require_filter_parse();
@@ -4638,9 +4638,9 @@ var require_filter_parse_sync = __commonJS({
   }
 });
 
-// node_modules/pngjs/lib/parser-sync.js
+// ../HoneyDesigner/node_modules/pngjs/lib/parser-sync.js
 var require_parser_sync = __commonJS({
-  "node_modules/pngjs/lib/parser-sync.js"(exports, module) {
+  "../HoneyDesigner/node_modules/pngjs/lib/parser-sync.js"(exports, module) {
     "use strict";
     var hasSyncZlib = true;
     var zlib = __require("zlib");
@@ -4733,9 +4733,9 @@ var require_parser_sync = __commonJS({
   }
 });
 
-// node_modules/pngjs/lib/packer-sync.js
+// ../HoneyDesigner/node_modules/pngjs/lib/packer-sync.js
 var require_packer_sync = __commonJS({
-  "node_modules/pngjs/lib/packer-sync.js"(exports, module) {
+  "../HoneyDesigner/node_modules/pngjs/lib/packer-sync.js"(exports, module) {
     "use strict";
     var hasSyncZlib = true;
     var zlib = __require("zlib");
@@ -4778,9 +4778,9 @@ var require_packer_sync = __commonJS({
   }
 });
 
-// node_modules/pngjs/lib/png-sync.js
+// ../HoneyDesigner/node_modules/pngjs/lib/png-sync.js
 var require_png_sync = __commonJS({
-  "node_modules/pngjs/lib/png-sync.js"(exports) {
+  "../HoneyDesigner/node_modules/pngjs/lib/png-sync.js"(exports) {
     "use strict";
     var parse3 = require_parser_sync();
     var pack = require_packer_sync();
@@ -4793,9 +4793,9 @@ var require_png_sync = __commonJS({
   }
 });
 
-// node_modules/pngjs/lib/png.js
+// ../HoneyDesigner/node_modules/pngjs/lib/png.js
 var require_png = __commonJS({
-  "node_modules/pngjs/lib/png.js"(exports) {
+  "../HoneyDesigner/node_modules/pngjs/lib/png.js"(exports) {
     "use strict";
     var util = __require("util");
     var Stream = __require("stream");
@@ -4930,9 +4930,9 @@ var require_png = __commonJS({
   }
 });
 
-// node_modules/jpeg-js/lib/encoder.js
+// ../HoneyDesigner/node_modules/jpeg-js/lib/encoder.js
 var require_encoder = __commonJS({
-  "node_modules/jpeg-js/lib/encoder.js"(exports, module) {
+  "../HoneyDesigner/node_modules/jpeg-js/lib/encoder.js"(exports, module) {
     var btoa = btoa || function(buf) {
       return Buffer.from(buf).toString("base64");
     };
@@ -6007,9 +6007,9 @@ var require_encoder = __commonJS({
   }
 });
 
-// node_modules/jpeg-js/lib/decoder.js
+// ../HoneyDesigner/node_modules/jpeg-js/lib/decoder.js
 var require_decoder = __commonJS({
-  "node_modules/jpeg-js/lib/decoder.js"(exports, module) {
+  "../HoneyDesigner/node_modules/jpeg-js/lib/decoder.js"(exports, module) {
     var JpegImage = (function jpegImage() {
       "use strict";
       var dctZigZag = new Int32Array([
@@ -7069,9 +7069,9 @@ var require_decoder = __commonJS({
   }
 });
 
-// node_modules/jpeg-js/index.js
+// ../HoneyDesigner/node_modules/jpeg-js/index.js
 var require_jpeg_js = __commonJS({
-  "node_modules/jpeg-js/index.js"(exports, module) {
+  "../HoneyDesigner/node_modules/jpeg-js/index.js"(exports, module) {
     var encode = require_encoder();
     var decode3 = require_decoder();
     module.exports = {
@@ -7081,9 +7081,9 @@ var require_jpeg_js = __commonJS({
   }
 });
 
-// node_modules/bmp-js/lib/encoder.js
+// ../HoneyDesigner/node_modules/bmp-js/lib/encoder.js
 var require_encoder2 = __commonJS({
-  "node_modules/bmp-js/lib/encoder.js"(exports, module) {
+  "../HoneyDesigner/node_modules/bmp-js/lib/encoder.js"(exports, module) {
     function BmpEncoder(imgData) {
       this.buffer = imgData.data;
       this.width = imgData.width;
@@ -7167,9 +7167,9 @@ var require_encoder2 = __commonJS({
   }
 });
 
-// node_modules/bmp-js/lib/decoder.js
+// ../HoneyDesigner/node_modules/bmp-js/lib/decoder.js
 var require_decoder2 = __commonJS({
-  "node_modules/bmp-js/lib/decoder.js"(exports, module) {
+  "../HoneyDesigner/node_modules/bmp-js/lib/decoder.js"(exports, module) {
     function BmpDecoder(buffer, is_with_alpha) {
       this.pos = 0;
       this.buffer = buffer;
@@ -7570,9 +7570,9 @@ var require_decoder2 = __commonJS({
   }
 });
 
-// node_modules/bmp-js/index.js
+// ../HoneyDesigner/node_modules/bmp-js/index.js
 var require_bmp_js = __commonJS({
-  "node_modules/bmp-js/index.js"(exports, module) {
+  "../HoneyDesigner/node_modules/bmp-js/index.js"(exports, module) {
     var encode = require_encoder2();
     var decode3 = require_decoder2();
     module.exports = {
@@ -7582,9 +7582,9 @@ var require_bmp_js = __commonJS({
   }
 });
 
-// node_modules/opentype.js/dist/opentype.js
+// ../HoneyDesigner/node_modules/opentype.js/dist/opentype.js
 var require_opentype = __commonJS({
-  "node_modules/opentype.js/dist/opentype.js"(exports, module) {
+  "../HoneyDesigner/node_modules/opentype.js/dist/opentype.js"(exports, module) {
     (function(global, factory) {
       typeof exports === "object" && typeof module !== "undefined" ? factory(exports) : typeof define === "function" && define.amd ? define(["exports"], factory) : (global = global || self, factory(global.opentype = {}));
     })(exports, (function(exports2) {
@@ -19847,9 +19847,9 @@ var require_opentype = __commonJS({
   }
 });
 
-// node_modules/clipper-lib/clipper.js
+// ../HoneyDesigner/node_modules/clipper-lib/clipper.js
 var require_clipper = __commonJS({
-  "node_modules/clipper-lib/clipper.js"(exports, module) {
+  "../HoneyDesigner/node_modules/clipper-lib/clipper.js"(exports, module) {
     (function() {
       "use strict";
       var ClipperLib2 = {};
@@ -25245,20 +25245,20 @@ var require_clipper = __commonJS({
   }
 });
 
-// scripts/generate-project.ts
+// ../HoneyDesigner/scripts/generate-project.ts
 import * as fs55 from "fs";
 import * as path49 from "path";
 
-// src/services/CodeGenerator.ts
+// ../HoneyDesigner/src/services/CodeGenerator.ts
 init_vscode();
 import * as path24 from "path";
 import * as fs22 from "fs";
 
-// src/utils/ProjectUtils.ts
+// ../HoneyDesigner/src/utils/ProjectUtils.ts
 import * as fs from "fs";
 import * as path from "path";
 
-// src/common/ProjectConfig.ts
+// ../HoneyDesigner/src/common/ProjectConfig.ts
 var DEFAULT_ROMFS_BASE_ADDR = "0x704D1000";
 var DEFAULT_PROJECT_CONFIG = {
   targetEngine: "honeygui",
@@ -25270,7 +25270,7 @@ var DEFAULT_PROJECT_CONFIG = {
   // 默认矩形屏幕，-1 为圆形，>0 为圆角半径
 };
 
-// src/utils/Logger.ts
+// ../HoneyDesigner/src/utils/Logger.ts
 var vscode;
 try {
   vscode = (init_vscode(), __toCommonJS(vscode_exports));
@@ -25398,7 +25398,7 @@ if (process.env.NODE_ENV === "development") {
   logger.setConsoleOutput(true);
 }
 
-// src/utils/ProjectUtils.ts
+// ../HoneyDesigner/src/utils/ProjectUtils.ts
 var ProjectUtils = class {
   /**
    * 获取默认 SDK 路径
@@ -25587,13 +25587,13 @@ var ProjectUtils = class {
   }
 };
 
-// src/hml/HmlController.ts
+// ../HoneyDesigner/src/hml/HmlController.ts
 import * as fs4 from "fs";
 
-// src/hml/HmlParser.ts
+// ../HoneyDesigner/src/hml/HmlParser.ts
 var import_fast_xml_parser = __toESM(require_fxp());
 
-// src/shared/componentPropertyTypes.ts
+// ../HoneyDesigner/src/shared/componentPropertyTypes.ts
 var COMPONENT_PROPERTY_TYPES = {
   // ─── 基础控件 ───
   hg_button: {
@@ -25817,7 +25817,7 @@ function convertAttributeValue(componentType, propertyName, value) {
   }
 }
 
-// src/shared/sharedStyles.ts
+// ../HoneyDesigner/src/shared/sharedStyles.ts
 var SHARED_STYLE_PROPERTIES = [
   // 颜色
   "color",
@@ -25974,7 +25974,7 @@ function mergeSharedStyleAttributes(attributes, style) {
   return merged;
 }
 
-// src/shared/sharedStylesFile.ts
+// ../HoneyDesigner/src/shared/sharedStylesFile.ts
 import * as fs2 from "fs";
 import * as path2 from "path";
 function loadSharedStyleLibrary(projectRoot) {
@@ -25998,7 +25998,7 @@ function loadSharedStyleLibrary(projectRoot) {
   }
 }
 
-// src/shared/pressFeedback.ts
+// ../HoneyDesigner/src/shared/pressFeedback.ts
 var PRESS_EFFECT_MODES = ["pop", "press"];
 var PROFILES = {
   pop: { scale: 1.5, opacity: 153 },
@@ -26097,7 +26097,7 @@ function collectPressTargets(view, components, rules = {}) {
   return targets;
 }
 
-// src/hml/HmlParser.ts
+// ../HoneyDesigner/src/hml/HmlParser.ts
 var ComponentRegistry = class {
   static {
     this.VALID_COMPONENTS = /* @__PURE__ */ new Set([
@@ -27079,7 +27079,7 @@ var HmlParser = class _HmlParser {
   }
 };
 
-// src/hml/HmlSerializer.ts
+// ../HoneyDesigner/src/hml/HmlSerializer.ts
 import * as fs3 from "fs";
 import * as path3 from "path";
 var HmlSerializer = class {
@@ -27580,7 +27580,7 @@ var HmlSerializer = class {
   }
 };
 
-// src/hml/HmlController.ts
+// ../HoneyDesigner/src/hml/HmlController.ts
 var HmlController = class {
   // 保存事务ID，用于防止竞态
   /**
@@ -28025,11 +28025,11 @@ var HmlController = class {
   }
 };
 
-// src/codegen/honeygui/HoneyGuiCCodeGenerator.ts
+// ../HoneyDesigner/src/codegen/honeygui/HoneyGuiCCodeGenerator.ts
 import * as fs11 from "fs";
 import * as path11 from "path";
 
-// src/utils/fileWrite.ts
+// ../HoneyDesigner/src/utils/fileWrite.ts
 import * as fs5 from "fs";
 function writeFileIfChanged(filePath, content, encoding = "utf-8") {
   try {
@@ -28042,7 +28042,7 @@ function writeFileIfChanged(filePath, content, encoding = "utf-8") {
   return true;
 }
 
-// src/codegen/honeygui/HoneyGuiApiMapper.ts
+// ../HoneyDesigner/src/codegen/honeygui/HoneyGuiApiMapper.ts
 var HoneyGuiApiMapper = class {
   constructor() {
     this.mappings = /* @__PURE__ */ new Map();
@@ -28310,7 +28310,7 @@ var HoneyGuiApiMapper = class {
   }
 };
 
-// src/simulation/SConscriptGenerator.ts
+// ../HoneyDesigner/src/simulation/SConscriptGenerator.ts
 import * as path4 from "path";
 var SConscriptGenerator = class {
   /**
@@ -28339,7 +28339,7 @@ Return('group')
   }
 };
 
-// src/simulation/CMakeListsGenerator.ts
+// ../HoneyDesigner/src/simulation/CMakeListsGenerator.ts
 import * as fs6 from "fs";
 import * as path5 from "path";
 var CMakeListsGenerator = class _CMakeListsGenerator {
@@ -28424,7 +28424,7 @@ add_subdirectory(\${CMAKE_CURRENT_LIST_DIR}/src)
   }
 };
 
-// src/codegen/honeygui/PresetTimerModel.ts
+// ../HoneyDesigner/src/codegen/honeygui/PresetTimerModel.ts
 var DEFAULT_SEGMENT_DURATION_MS = 1e3;
 var MAX_TIMELINE_MS = 4294967295;
 function sanitizeDurationMs(value, fallback = 0) {
@@ -28532,7 +28532,7 @@ function isBoundaryAction(action) {
   }
 }
 
-// src/codegen/cString.ts
+// ../HoneyDesigner/src/codegen/cString.ts
 var NAMED_ESCAPES = {
   "\\": "\\\\",
   '"': '\\"',
@@ -28547,12 +28547,12 @@ function escapeCString(value) {
   );
 }
 
-// src/codegen/cLiteral.ts
+// ../HoneyDesigner/src/codegen/cLiteral.ts
 function cLiteral(value) {
   return `"${escapeCString(value === void 0 || value === null ? "" : String(value))}"`;
 }
 
-// src/codegen/honeygui/events/EventCodeGenerator.ts
+// ../HoneyDesigner/src/codegen/honeygui/events/EventCodeGenerator.ts
 init_ViewTransitionGenerator();
 var EVENT_TYPE_TO_GUI_EVENT = {
   // Touch events
@@ -28845,7 +28845,7 @@ ${callbackBody}}`);
   return impls;
 }
 
-// src/codegen/honeygui/events/ViewEventGenerator.ts
+// ../HoneyDesigner/src/codegen/honeygui/events/ViewEventGenerator.ts
 init_ViewTransitionGenerator();
 var ViewEventGenerator = class {
   /**
@@ -29084,7 +29084,7 @@ ${callbackBody}}`);
   }
 };
 
-// src/codegen/honeygui/events/WindowEventGenerator.ts
+// ../HoneyDesigner/src/codegen/honeygui/events/WindowEventGenerator.ts
 init_ViewTransitionGenerator();
 var WindowEventGenerator = class {
   generateEventBindings(component, indent, componentMap) {
@@ -29298,7 +29298,7 @@ ${callbackBody}}`);
   }
 };
 
-// src/codegen/honeygui/events/DefaultEventGenerator.ts
+// ../HoneyDesigner/src/codegen/honeygui/events/DefaultEventGenerator.ts
 init_ViewTransitionGenerator();
 var DefaultEventGenerator = class {
   generateEventBindings(component, indent, componentMap) {
@@ -29497,7 +29497,7 @@ ${callbackBody}}`);
   }
 };
 
-// src/codegen/honeygui/events/ButtonEventGenerator.ts
+// ../HoneyDesigner/src/codegen/honeygui/events/ButtonEventGenerator.ts
 var ButtonEventGenerator = class extends DefaultEventGenerator {
   /**
    * Skip independent onClick binding in toggle mode (toggle_cb already handles GUI_EVENT_TOUCH_CLICKED)
@@ -29578,19 +29578,19 @@ var ButtonEventGenerator = class extends DefaultEventGenerator {
   }
 };
 
-// src/codegen/honeygui/events/LabelEventGenerator.ts
+// ../HoneyDesigner/src/codegen/honeygui/events/LabelEventGenerator.ts
 var LabelEventGenerator = class extends DefaultEventGenerator {
   // Inherits all methods from DefaultEventGenerator
   // Override methods here if label-specific logic is needed
 };
 
-// src/codegen/honeygui/events/ImageEventGenerator.ts
+// ../HoneyDesigner/src/codegen/honeygui/events/ImageEventGenerator.ts
 var ImageEventGenerator = class extends DefaultEventGenerator {
   // Inherits all methods from DefaultEventGenerator
   // Override methods here if image-specific logic is needed
 };
 
-// src/codegen/honeygui/events/InputEventGenerator.ts
+// ../HoneyDesigner/src/codegen/honeygui/events/InputEventGenerator.ts
 var InputEventGenerator = class {
   generateEventBindings(_component, _indent, _componentMap) {
     return "";
@@ -29603,7 +29603,7 @@ var InputEventGenerator = class {
   }
 };
 
-// src/codegen/honeygui/events/CheckboxEventGenerator.ts
+// ../HoneyDesigner/src/codegen/honeygui/events/CheckboxEventGenerator.ts
 var CheckboxEventGenerator = class {
   generateEventBindings(_component, _indent, _componentMap) {
     return "";
@@ -29616,7 +29616,7 @@ var CheckboxEventGenerator = class {
   }
 };
 
-// src/codegen/honeygui/events/RadioEventGenerator.ts
+// ../HoneyDesigner/src/codegen/honeygui/events/RadioEventGenerator.ts
 var RadioEventGenerator = class {
   generateEventBindings(_component, _indent, _componentMap) {
     return "";
@@ -29629,7 +29629,7 @@ var RadioEventGenerator = class {
   }
 };
 
-// src/codegen/honeygui/events/CanvasEventGenerator.ts
+// ../HoneyDesigner/src/codegen/honeygui/events/CanvasEventGenerator.ts
 var CanvasEventGenerator = class {
   generateEventBindings(_component, _indent, _componentMap) {
     return "";
@@ -29642,11 +29642,11 @@ var CanvasEventGenerator = class {
   }
 };
 
-// src/codegen/honeygui/events/ListEventGenerator.ts
+// ../HoneyDesigner/src/codegen/honeygui/events/ListEventGenerator.ts
 var ListEventGenerator = class extends DefaultEventGenerator {
 };
 
-// src/codegen/honeygui/events/ListItemEventGenerator.ts
+// ../HoneyDesigner/src/codegen/honeygui/events/ListItemEventGenerator.ts
 init_ViewTransitionGenerator();
 var ListItemEventGenerator = class {
   generateEventBindings(component, indent, componentMap) {
@@ -29772,7 +29772,7 @@ ${body}}`);
   }
 };
 
-// src/codegen/honeygui/events/VideoEventGenerator.ts
+// ../HoneyDesigner/src/codegen/honeygui/events/VideoEventGenerator.ts
 var VideoEventGenerator = class {
   generateEventBindings(_component, _indent, _componentMap) {
     return "";
@@ -29785,7 +29785,7 @@ var VideoEventGenerator = class {
   }
 };
 
-// src/codegen/honeygui/events/Model3DEventGenerator.ts
+// ../HoneyDesigner/src/codegen/honeygui/events/Model3DEventGenerator.ts
 var Model3DEventGenerator = class {
   generateEventBindings(_component, _indent, _componentMap) {
     return "";
@@ -29798,7 +29798,7 @@ var Model3DEventGenerator = class {
   }
 };
 
-// src/codegen/honeygui/events/LottieEventGenerator.ts
+// ../HoneyDesigner/src/codegen/honeygui/events/LottieEventGenerator.ts
 var LottieEventGenerator = class {
   generateEventBindings(_component, _indent, _componentMap) {
     return "";
@@ -29811,25 +29811,25 @@ var LottieEventGenerator = class {
   }
 };
 
-// src/codegen/honeygui/events/ArcEventGenerator.ts
+// ../HoneyDesigner/src/codegen/honeygui/events/ArcEventGenerator.ts
 var ArcEventGenerator = class extends DefaultEventGenerator {
   // Inherits all methods from DefaultEventGenerator
   // Override methods here if arc-specific logic is needed
 };
 
-// src/codegen/honeygui/events/CircleEventGenerator.ts
+// ../HoneyDesigner/src/codegen/honeygui/events/CircleEventGenerator.ts
 var CircleEventGenerator = class extends DefaultEventGenerator {
   // Inherits all methods from DefaultEventGenerator
   // Override methods here if circle-specific logic is needed
 };
 
-// src/codegen/honeygui/events/RectEventGenerator.ts
+// ../HoneyDesigner/src/codegen/honeygui/events/RectEventGenerator.ts
 var RectEventGenerator = class extends DefaultEventGenerator {
   // Inherits all methods from DefaultEventGenerator
   // Override methods here if rect-specific logic is needed
 };
 
-// src/codegen/honeygui/events/SvgEventGenerator.ts
+// ../HoneyDesigner/src/codegen/honeygui/events/SvgEventGenerator.ts
 var SvgEventGenerator = class {
   generateEventBindings(_component, _indent, _componentMap) {
     return "";
@@ -29842,7 +29842,7 @@ var SvgEventGenerator = class {
   }
 };
 
-// src/codegen/honeygui/events/StreamingEventGenerator.ts
+// ../HoneyDesigner/src/codegen/honeygui/events/StreamingEventGenerator.ts
 var StreamingEventGenerator = class {
   generateEventBindings(_component, _indent, _componentMap) {
     return "";
@@ -29855,7 +29855,7 @@ var StreamingEventGenerator = class {
   }
 };
 
-// src/codegen/honeygui/events/index.ts
+// ../HoneyDesigner/src/codegen/honeygui/events/index.ts
 var EventGeneratorFactory = class {
   static {
     this.generators = /* @__PURE__ */ new Map();
@@ -29894,7 +29894,7 @@ var EventGeneratorFactory = class {
   }
 };
 
-// src/codegen/honeygui/utils.ts
+// ../HoneyDesigner/src/codegen/honeygui/utils.ts
 function parseHexRgb(color) {
   if (!color || !color.startsWith("#")) {
     return void 0;
@@ -29948,7 +29948,7 @@ function convertColorToRgba(color) {
   return `gui_rgba(255, 255, 255, 255)`;
 }
 
-// src/codegen/honeygui/files/PressFeedbackRuntimeGenerator.ts
+// ../HoneyDesigner/src/codegen/honeygui/files/PressFeedbackRuntimeGenerator.ts
 var RAISE_MAX = 8;
 function pressModeMacro(mode) {
   return `HG_PRESS_${mode.toUpperCase()}`;
@@ -30318,7 +30318,7 @@ void hg_press_attach(gui_obj_t *obj, hg_press_mode_t mode, gui_obj_t *const *rai
 `;
 }
 
-// src/shared/entranceAnimation.ts
+// ../HoneyDesigner/src/shared/entranceAnimation.ts
 var ENTRANCE_DIRECTIONS = [
   "fromBottom",
   "fromTop",
@@ -30684,7 +30684,7 @@ function toFixedScale(scale) {
   return Math.max(-32768, Math.min(32767, Math.round((scale - 1) * ENTRANCE_SCALE_UNIT)));
 }
 
-// src/codegen/entranceCodegen.ts
+// ../HoneyDesigner/src/codegen/entranceCodegen.ts
 function computeViewEntrance(view, componentMap, rules = {}) {
   const options = readEntranceOptions(view.data);
   if (!options) {
@@ -30809,7 +30809,7 @@ function emitEntranceSample(prefix, indent, fadeFrames) {
   return code;
 }
 
-// src/codegen/honeygui/components/ViewEntranceGenerator.ts
+// ../HoneyDesigner/src/codegen/honeygui/components/ViewEntranceGenerator.ts
 var HONEYGUI_ENTRANCE_MAX_UNITS = 16;
 var ENTRANCE_STYLE_ENUM = {
   fromBottom: "GUI_VIEW_ENTRANCE_FROM_BOTTOM",
@@ -30915,7 +30915,7 @@ function honeyGuiEntranceOffset(component, componentMap) {
   return group ? { ox: group.ox, oy: group.oy } : null;
 }
 
-// src/codegen/honeygui/components/PressFeedbackGenerator.ts
+// ../HoneyDesigner/src/codegen/honeygui/components/PressFeedbackGenerator.ts
 function computeHoneyGuiPressFeedback(view, componentMap) {
   const targets = collectPressTargets(view, componentMap.values(), {
     skip: isUnsupportedChild,
@@ -30960,7 +30960,7 @@ ${i1}// Press feedback
   return { setup };
 }
 
-// src/codegen/honeygui/components/ViewGenerator.ts
+// ../HoneyDesigner/src/codegen/honeygui/components/ViewGenerator.ts
 init_ViewTransitionGenerator();
 var VIEW_SWITCH_EVENT_MAP = {
   // Touch events
@@ -31296,7 +31296,7 @@ ${indentStr}    ${switchInFunc}(view);
   }
 };
 
-// src/codegen/honeygui/components/WindowGenerator.ts
+// ../HoneyDesigner/src/codegen/honeygui/components/WindowGenerator.ts
 var WindowGenerator = class {
   generateCreation(component, indent, context) {
     const indentStr = "    ".repeat(indent);
@@ -31484,7 +31484,7 @@ ${indentStr}// Create time update timer
   }
 };
 
-// src/codegen/honeygui/components/ImageGenerator.ts
+// ../HoneyDesigner/src/codegen/honeygui/components/ImageGenerator.ts
 import * as path6 from "path";
 import * as fs7 from "fs";
 var ImageGenerator = class {
@@ -31770,7 +31770,7 @@ void ${component.id}_button_release_cb(void *obj, gui_event_t *e)
   }
 };
 
-// src/codegen/honeygui/components/GifGenerator.ts
+// ../HoneyDesigner/src/codegen/honeygui/components/GifGenerator.ts
 var GifGenerator = class {
   generateCreation(component, indent, context) {
     const indentStr = "    ".repeat(indent);
@@ -31875,7 +31875,7 @@ var GifGenerator = class {
   }
 };
 
-// src/services/ConversionConfigService.ts
+// ../HoneyDesigner/src/services/ConversionConfigService.ts
 import * as path7 from "path";
 import * as fs8 from "fs";
 var ASSET_ROOT_ID_ROOT = "__root__";
@@ -32328,7 +32328,7 @@ var ConversionConfigService = class _ConversionConfigService {
   }
 };
 
-// src/codegen/honeygui/components/VideoGenerator.ts
+// ../HoneyDesigner/src/codegen/honeygui/components/VideoGenerator.ts
 var VideoGenerator = class {
   /**
    * Resolve video format configuration (with inheritance)
@@ -32457,7 +32457,7 @@ var VideoGenerator = class {
   }
 };
 
-// src/codegen/honeygui/components/Model3DGenerator.ts
+// ../HoneyDesigner/src/codegen/honeygui/components/Model3DGenerator.ts
 var Model3DGenerator = class {
   /**
    * Generate global transform callback and animation update callback
@@ -32606,10 +32606,10 @@ var Model3DGenerator = class {
   }
 };
 
-// src/codegen/honeygui/components/LabelGenerator.ts
+// ../HoneyDesigner/src/codegen/honeygui/components/LabelGenerator.ts
 import * as path8 from "path";
 
-// src/project-i18n/catalog.ts
+// ../HoneyDesigner/src/project-i18n/catalog.ts
 var CATALOG_VERSION = 1;
 function isRecord(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -32705,7 +32705,7 @@ function resolveLocalizedText(catalog, key, previewLocale, fallbackText, fallbac
   return { text: fallbackName ?? "", source: "componentName", locale: requestedLocale, key: cleanKey };
 }
 
-// src/shared/textGradient.ts
+// ../HoneyDesigner/src/shared/textGradient.ts
 var TEXT_GRADIENT_MAX_STOPS = 8;
 var TEXT_GRADIENT_DIRECTIONS = ["horizontal", "vertical", "diagonal_tl_br", "diagonal_tr_bl"];
 var TEXT_GRADIENT_BOXES = ["layout", "ink", "widget"];
@@ -32748,7 +32748,7 @@ function isVectorTextFont(data) {
   return data?.fontType === "vector";
 }
 
-// src/codegen/honeygui/components/LabelGenerator.ts
+// ../HoneyDesigner/src/codegen/honeygui/components/LabelGenerator.ts
 var TEXT_GRADIENT_DIR_ENUM = {
   horizontal: "GUI_TEXT_GRADIENT_HORIZONTAL",
   vertical: "GUI_TEXT_GRADIENT_VERTICAL",
@@ -33029,7 +33029,7 @@ ${stopLines}${indentStr}    };
   }
 };
 
-// src/codegen/honeygui/components/TimerLabelGenerator.ts
+// ../HoneyDesigner/src/codegen/honeygui/components/TimerLabelGenerator.ts
 var TimerLabelGenerator = class extends LabelGenerator {
   generateCreation(component, indent, context) {
     const indentStr = "    ".repeat(indent);
@@ -33316,7 +33316,7 @@ var TimerLabelGenerator = class extends LabelGenerator {
   }
 };
 
-// src/codegen/honeygui/components/ButtonGenerator.ts
+// ../HoneyDesigner/src/codegen/honeygui/components/ButtonGenerator.ts
 import * as path9 from "path";
 import * as fs9 from "fs";
 init_ViewTransitionGenerator();
@@ -33615,7 +33615,7 @@ ${clickCallCode}${extraCode}}
   }
 };
 
-// src/codegen/honeygui/components/InputGenerator.ts
+// ../HoneyDesigner/src/codegen/honeygui/components/InputGenerator.ts
 var InputGenerator = class {
   generateCreation(component, indent, context) {
     const indentStr = "    ".repeat(indent);
@@ -33658,7 +33658,7 @@ var InputGenerator = class {
   }
 };
 
-// src/codegen/honeygui/components/CheckboxGenerator.ts
+// ../HoneyDesigner/src/codegen/honeygui/components/CheckboxGenerator.ts
 var CheckboxGenerator = class {
   generateCreation(component, indent, context) {
     const indentStr = "    ".repeat(indent);
@@ -33682,7 +33682,7 @@ var CheckboxGenerator = class {
   }
 };
 
-// src/codegen/honeygui/components/RadioGenerator.ts
+// ../HoneyDesigner/src/codegen/honeygui/components/RadioGenerator.ts
 var RadioGenerator = class {
   generateCreation(component, indent, context) {
     const indentStr = "    ".repeat(indent);
@@ -33706,7 +33706,7 @@ var RadioGenerator = class {
   }
 };
 
-// src/codegen/honeygui/components/CanvasGenerator.ts
+// ../HoneyDesigner/src/codegen/honeygui/components/CanvasGenerator.ts
 var CanvasGenerator = class {
   generateCreation(component, indent, context) {
     const indentStr = "    ".repeat(indent);
@@ -33728,7 +33728,7 @@ var CanvasGenerator = class {
   }
 };
 
-// src/codegen/honeygui/components/ListGenerator.ts
+// ../HoneyDesigner/src/codegen/honeygui/components/ListGenerator.ts
 var ListGenerator = class {
   generateCreation(component, indent, context) {
     try {
@@ -34242,7 +34242,7 @@ ${indentStr}// Reason: ${errorMsg}
   }
 };
 
-// src/codegen/honeygui/components/ArcGenerator.ts
+// ../HoneyDesigner/src/codegen/honeygui/components/ArcGenerator.ts
 var ArcGenerator = class {
   /**
    * Collect all arc groups under the same parent component
@@ -34366,7 +34366,7 @@ var ArcGenerator = class {
   }
 };
 
-// src/shared/geometryEffects.ts
+// ../HoneyDesigner/src/shared/geometryEffects.ts
 var GEOMETRY_EFFECT_MAX_BLUR = 32;
 var GEOMETRY_SHADOW_MAX_SPREAD = 32;
 var GEOMETRY_SHADOW_MAX_DISTANCE = 64;
@@ -34447,7 +34447,7 @@ function resolveShadow(style) {
   };
 }
 
-// src/codegen/honeygui/components/CircleGenerator.ts
+// ../HoneyDesigner/src/codegen/honeygui/components/CircleGenerator.ts
 var CircleGenerator = class {
   generateCreation(component, indent, context) {
     const indentStr = "    ".repeat(indent);
@@ -34627,7 +34627,7 @@ void ${component.id}_button_release_cb(void *obj, gui_event_t *e)
   }
 };
 
-// src/codegen/honeygui/components/RectGenerator.ts
+// ../HoneyDesigner/src/codegen/honeygui/components/RectGenerator.ts
 var RectGenerator = class {
   generateCreation(component, indent, context) {
     const indentStr = "    ".repeat(indent);
@@ -34831,7 +34831,7 @@ void ${component.id}_button_release_cb(void *obj, gui_event_t *e)
   }
 };
 
-// src/shared/progressConfig.ts
+// ../HoneyDesigner/src/shared/progressConfig.ts
 function progressConfig(data = {}, style = {}) {
   const finite = (value, fallback) => {
     const number = Number(value);
@@ -34955,7 +34955,7 @@ function progressCornerRadius(config, width, height) {
   return Math.min(config.cornerRadius, Math.floor(Math.min(width, height) / 2));
 }
 
-// src/codegen/honeygui/components/ProgressGenerator.ts
+// ../HoneyDesigner/src/codegen/honeygui/components/ProgressGenerator.ts
 var cFloat = (value) => `${Number.isInteger(value) ? `${value}.0` : value}f`;
 var ProgressGenerator = class extends LabelGenerator {
   generateCreation(component, indent, context) {
@@ -35273,7 +35273,7 @@ ${stateColor}
   }
 };
 
-// src/codegen/honeygui/components/SvgGenerator.ts
+// ../HoneyDesigner/src/codegen/honeygui/components/SvgGenerator.ts
 var SvgGenerator = class {
   generateCreation(component, indent, context) {
     const indentStr = "    ".repeat(indent);
@@ -35306,7 +35306,7 @@ var SvgGenerator = class {
   }
 };
 
-// src/codegen/honeygui/components/LottieGenerator.ts
+// ../HoneyDesigner/src/codegen/honeygui/components/LottieGenerator.ts
 var LottieGenerator = class {
   generateCreation(component, indent, context) {
     const indentStr = "    ".repeat(indent);
@@ -35339,7 +35339,7 @@ var LottieGenerator = class {
   }
 };
 
-// src/codegen/honeygui/components/GlassGenerator.ts
+// ../HoneyDesigner/src/codegen/honeygui/components/GlassGenerator.ts
 var GlassGenerator = class {
   generateCreation(component, indent, context) {
     const indentStr = "    ".repeat(indent);
@@ -35373,7 +35373,7 @@ var GlassGenerator = class {
   }
 };
 
-// src/codegen/honeygui/components/TimeLabelGenerator.ts
+// ../HoneyDesigner/src/codegen/honeygui/components/TimeLabelGenerator.ts
 var TimeLabelGenerator = class extends LabelGenerator {
   generateCreation(component, indent, context) {
     const indentStr = "    ".repeat(indent);
@@ -35669,7 +35669,7 @@ var TimeLabelGenerator = class extends LabelGenerator {
   }
 };
 
-// src/codegen/honeygui/components/ParticleGenerator.ts
+// ../HoneyDesigner/src/codegen/honeygui/components/ParticleGenerator.ts
 var ParticleGenerator = class {
   generateCreation(component, indent, context) {
     const indentStr = "    ".repeat(indent);
@@ -35690,10 +35690,10 @@ var ParticleGenerator = class {
   }
 };
 
-// src/codegen/honeygui/components/index.ts
+// ../HoneyDesigner/src/codegen/honeygui/components/index.ts
 init_MenuCellularGenerator();
 
-// src/codegen/honeygui/components/QbcodeGenerator.ts
+// ../HoneyDesigner/src/codegen/honeygui/components/QbcodeGenerator.ts
 var QbcodeGenerator = class {
   generateCreation(component, indent, context) {
     const indentStr = "    ".repeat(indent);
@@ -35752,7 +35752,7 @@ var QbcodeGenerator = class {
   }
 };
 
-// src/codegen/honeygui/components/DefaultGenerator.ts
+// ../HoneyDesigner/src/codegen/honeygui/components/DefaultGenerator.ts
 var DefaultGenerator = class {
   constructor() {
     this.apiMapper = new HoneyGuiApiMapper();
@@ -35795,7 +35795,7 @@ var DefaultGenerator = class {
   }
 };
 
-// src/codegen/honeygui/components/StreamingGenerator.ts
+// ../HoneyDesigner/src/codegen/honeygui/components/StreamingGenerator.ts
 var CODEC_MAP = {
   jpeg: "GUI_STREAM_CODEC_JPEG",
   msv1: "GUI_STREAM_CODEC_MSV1",
@@ -35842,7 +35842,7 @@ var StreamingGenerator = class {
   }
 };
 
-// src/codegen/honeygui/components/index.ts
+// ../HoneyDesigner/src/codegen/honeygui/components/index.ts
 var ComponentGeneratorFactory = class {
   static {
     this.generators = /* @__PURE__ */ new Map();
@@ -35886,7 +35886,7 @@ var ComponentGeneratorFactory = class {
   }
 };
 
-// src/codegen/honeygui/files/AutoGeneratedBindingsGenerator.ts
+// ../HoneyDesigner/src/codegen/honeygui/files/AutoGeneratedBindingsGenerator.ts
 import * as fs10 from "fs";
 import * as path10 from "path";
 init_ViewTransitionGenerator();
@@ -36007,7 +36007,7 @@ var AutoGeneratedBindingsGenerator = class {
   }
 };
 
-// src/codegen/honeygui/files/CallbackFileGenerator.ts
+// ../HoneyDesigner/src/codegen/honeygui/files/CallbackFileGenerator.ts
 init_ViewTransitionGenerator();
 var BOUNDARY_HELPER_NAME = "preset_anim_boundary_crossed";
 var CALLBACK_FILE_BANNER = `/**
@@ -37693,7 +37693,7 @@ ${offCallbackBody}
   }
 };
 
-// src/codegen/honeygui/files/UserFileGenerator.ts
+// ../HoneyDesigner/src/codegen/honeygui/files/UserFileGenerator.ts
 var USER_FILE_BANNER = `/**
  * USER-OWNED FILE - GENERATED ONCE BY HONEYGUI AUTOGEN.
  * This file is not overwritten after creation; edit it freely.
@@ -37805,7 +37805,7 @@ var UserFileGenerator = class {
   }
 };
 
-// src/codegen/protectedAreaReport.ts
+// ../HoneyDesigner/src/codegen/protectedAreaReport.ts
 var sink;
 var pending = [];
 function reportDroppedProtectedArea(id, file) {
@@ -37818,7 +37818,7 @@ function reportDroppedProtectedArea(id, file) {
 }
 var currentFile;
 
-// src/codegen/honeygui/files/ProtectedAreaMerger.ts
+// ../HoneyDesigner/src/codegen/honeygui/files/ProtectedAreaMerger.ts
 var MARKER_STYLES = [
   { begin: "@protected start", end: "@protected end" },
   { begin: "USER CODE BEGIN", end: "USER CODE END" }
@@ -37864,7 +37864,7 @@ var ProtectedAreaMerger = class _ProtectedAreaMerger {
   }
 };
 
-// src/codegen/honeygui/HoneyGuiCCodeGenerator.ts
+// ../HoneyDesigner/src/codegen/honeygui/HoneyGuiCCodeGenerator.ts
 var HoneyGuiCCodeGenerator = class {
   constructor(components, options) {
     /**
@@ -38778,19 +38778,19 @@ static void ${component.id}_breath_anim_cb(void *p)
   }
 };
 
-// src/codegen/lvgl/LvglCCodeGenerator.ts
+// ../HoneyDesigner/src/codegen/lvgl/LvglCCodeGenerator.ts
 import * as fs18 from "fs";
 import * as path20 from "path";
 
-// src/codegen/lvgl/LvglResourceManager.ts
+// ../HoneyDesigner/src/codegen/lvgl/LvglResourceManager.ts
 import * as path17 from "path";
 
-// src/codegen/lvgl/resources/LvglImageConverter.ts
+// ../HoneyDesigner/src/codegen/lvgl/resources/LvglImageConverter.ts
 import * as fs12 from "fs";
 import * as path13 from "path";
 import { spawnSync } from "child_process";
 
-// src/codegen/lvgl/LvglUtils.ts
+// ../HoneyDesigner/src/codegen/lvgl/LvglUtils.ts
 import * as path12 from "path";
 function parseColorHex(color) {
   const hex = color.replace(/^#/, "").toUpperCase();
@@ -38937,7 +38937,7 @@ function buildFontVarName(fontFile, fontSize, bpp = 4, pixelOrder = "LSB") {
   return `font_${baseName}_${fontSize}_bpp${bpp}${pixelOrderSuffix}`;
 }
 
-// src/codegen/lvgl/resources/LvglImageConverter.ts
+// ../HoneyDesigner/src/codegen/lvgl/resources/LvglImageConverter.ts
 var LvglImageConverter = class _LvglImageConverter {
   constructor() {
     this.builtinImageVarMap = /* @__PURE__ */ new Map();
@@ -39281,7 +39281,7 @@ var LvglImageConverter = class _LvglImageConverter {
   }
 };
 
-// src/codegen/lvgl/resources/LvglFontConverter.ts
+// ../HoneyDesigner/src/codegen/lvgl/resources/LvglFontConverter.ts
 import * as fs13 from "fs";
 import * as path14 from "path";
 import * as crypto from "crypto";
@@ -39703,18 +39703,18 @@ var LvglFontConverter = class {
   }
 };
 
-// src/codegen/lvgl/resources/LvglBinImageConverter.ts
+// ../HoneyDesigner/src/codegen/lvgl/resources/LvglBinImageConverter.ts
 import * as fs15 from "fs";
 import * as path16 from "path";
 
-// tools/image-converter/converter.ts
+// ../HoneyDesigner/tools/image-converter/converter.ts
 var import_pngjs = __toESM(require_png());
 var jpeg = __toESM(require_jpeg_js());
 var bmp = __toESM(require_bmp_js());
 import * as fs14 from "fs";
 import * as path15 from "path";
 
-// tools/image-converter/types.ts
+// ../HoneyDesigner/tools/image-converter/types.ts
 var FORMAT_TO_PIXEL_BYTES = {
   [0 /* RGB565 */]: 0 /* BYTES_2 */,
   [1 /* ARGB8565 */]: 1 /* BYTES_3 */,
@@ -39758,7 +39758,7 @@ var FORMAT_TO_BPP = {
   [59 /* I1 */]: 1
 };
 
-// tools/image-converter/headers.ts
+// ../HoneyDesigner/tools/image-converter/headers.ts
 var RGBDataHeader = class {
   constructor(width, height, format2, compress = false) {
     this.scan = 0;
@@ -39837,7 +39837,7 @@ function parseGIFInfo(buffer) {
   return { width, height };
 }
 
-// tools/image-converter/pixel-converter.ts
+// ../HoneyDesigner/tools/image-converter/pixel-converter.ts
 function calcPaddedWidth(width, bitsPerPixel) {
   const pixelsPerByte = 8 / bitsPerPixel;
   return Math.ceil(width / pixelsPerByte) * pixelsPerByte;
@@ -40005,7 +40005,7 @@ function convertToSubByteAlpha(pixels, width, bitsPerPixel) {
   return Buffer.from(result);
 }
 
-// tools/image-converter/converter.ts
+// ../HoneyDesigner/tools/image-converter/converter.ts
 var ImageConverter = class {
   /**
    * Set compression algorithm
@@ -40375,7 +40375,7 @@ var ImageConverter = class {
   }
 };
 
-// tools/image-converter/compress/rle.ts
+// ../HoneyDesigner/tools/image-converter/compress/rle.ts
 var COMPRESS_RLE = 0;
 var RLECompression = class {
   constructor(runLength1 = 1, runLength2 = 0, level = 1) {
@@ -40440,7 +40440,7 @@ function samePixel(data, a, b, size) {
   return true;
 }
 
-// src/codegen/lvgl/resources/LvglBinImageConverter.ts
+// ../HoneyDesigner/src/codegen/lvgl/resources/LvglBinImageConverter.ts
 var HONEYGUI_TO_LVGL_FORMAT_MAP = {
   [0 /* RGB565 */]: "LV_COLOR_FORMAT_RGB565",
   [1 /* ARGB8565 */]: "LV_COLOR_FORMAT_ARGB8565",
@@ -40882,7 +40882,7 @@ var LvglBinImageConverter = class _LvglBinImageConverter {
   }
 };
 
-// src/codegen/lvgl/LvglResourceManager.ts
+// ../HoneyDesigner/src/codegen/lvgl/LvglResourceManager.ts
 var LvglResourceManager = class {
   constructor() {
     this.imageConverter = new LvglImageConverter();
@@ -41026,7 +41026,7 @@ var LvglResourceManager = class {
   }
 };
 
-// src/codegen/lvgl/files/LvglHeaderFileGenerator.ts
+// ../HoneyDesigner/src/codegen/lvgl/files/LvglHeaderFileGenerator.ts
 var LvglHeaderFileGenerator = class {
   /**
    * Generate {designName}_lvgl_ui.h file content
@@ -41094,7 +41094,7 @@ var LvglHeaderFileGenerator = class {
   }
 };
 
-// src/codegen/lvgl/LvglStyleGenerator.ts
+// ../HoneyDesigner/src/codegen/lvgl/LvglStyleGenerator.ts
 var LvglStyleGenerator = class {
   /**
    * Generate background color code: lv_obj_set_style_bg_color + lv_obj_set_style_bg_opa
@@ -41141,7 +41141,7 @@ var LvglStyleGenerator = class {
   }
 };
 
-// src/codegen/lvgl/components/LvglBaseGenerator.ts
+// ../HoneyDesigner/src/codegen/lvgl/components/LvglBaseGenerator.ts
 var LvglBaseGenerator = class {
   /**
    * Resolve final position from Component (including transform.translateX/translateY offsets)
@@ -41191,7 +41191,7 @@ var LvglBaseGenerator = class {
   }
 };
 
-// src/codegen/lvgl/components/LvglViewGenerator.ts
+// ../HoneyDesigner/src/codegen/lvgl/components/LvglViewGenerator.ts
 var LvglViewGenerator = class extends LvglBaseGenerator {
   generateCreation(component, parentRef, ctx) {
     const { width, height } = component.position;
@@ -41229,7 +41229,7 @@ var LvglViewGenerator = class extends LvglBaseGenerator {
   }
 };
 
-// src/codegen/lvgl/components/LvglWindowGenerator.ts
+// ../HoneyDesigner/src/codegen/lvgl/components/LvglWindowGenerator.ts
 var LvglWindowGenerator = class extends LvglBaseGenerator {
   generateCreation(component, parentRef, ctx) {
     const { x, y, width, height } = component.position;
@@ -41279,7 +41279,7 @@ var LvglWindowGenerator = class extends LvglBaseGenerator {
   }
 };
 
-// src/codegen/lvgl/components/LvglImageGenerator.ts
+// ../HoneyDesigner/src/codegen/lvgl/components/LvglImageGenerator.ts
 var LvglImageGenerator = class extends LvglBaseGenerator {
   generateCreation(component, parentRef, ctx) {
     const isGif = this.isGifComponent(component);
@@ -41376,7 +41376,7 @@ var LvglImageGenerator = class extends LvglBaseGenerator {
   }
 };
 
-// src/codegen/lvgl/components/LvglLabelGenerator.ts
+// ../HoneyDesigner/src/codegen/lvgl/components/LvglLabelGenerator.ts
 var LvglLabelGenerator = class extends LvglBaseGenerator {
   generateCreation(component, parentRef, ctx) {
     const { x, y } = this.resolvePosition(component);
@@ -41589,7 +41589,7 @@ var LvglLabelGenerator = class extends LvglBaseGenerator {
   }
 };
 
-// src/codegen/lvgl/components/LvglButtonGenerator.ts
+// ../HoneyDesigner/src/codegen/lvgl/components/LvglButtonGenerator.ts
 var LvglButtonGenerator = class extends LvglBaseGenerator {
   generateCreation(component, parentRef, ctx) {
     const hasImage = !!(component.data?.imageOn || component.data?.imageOff);
@@ -41697,7 +41697,7 @@ var LvglButtonGenerator = class extends LvglBaseGenerator {
   }
 };
 
-// src/codegen/lvgl/components/LvglInputGenerator.ts
+// ../HoneyDesigner/src/codegen/lvgl/components/LvglInputGenerator.ts
 var LvglInputGenerator = class extends LvglBaseGenerator {
   generateCreation(component, parentRef, ctx) {
     const { x, y } = this.resolvePosition(component);
@@ -41738,7 +41738,7 @@ var LvglInputGenerator = class extends LvglBaseGenerator {
   }
 };
 
-// src/codegen/lvgl/components/LvglCheckboxGenerator.ts
+// ../HoneyDesigner/src/codegen/lvgl/components/LvglCheckboxGenerator.ts
 var LvglCheckboxGenerator = class extends LvglBaseGenerator {
   generateCreation(component, parentRef, ctx) {
     const { x, y } = this.resolvePosition(component);
@@ -41789,7 +41789,7 @@ var LvglCheckboxGenerator = class extends LvglBaseGenerator {
   }
 };
 
-// src/codegen/lvgl/components/LvglRadioGenerator.ts
+// ../HoneyDesigner/src/codegen/lvgl/components/LvglRadioGenerator.ts
 var LvglRadioGenerator = class extends LvglBaseGenerator {
   generateCreation(component, parentRef, ctx) {
     const { x, y } = this.resolvePosition(component);
@@ -41927,7 +41927,7 @@ var LvglRadioGenerator = class extends LvglBaseGenerator {
   }
 };
 
-// src/codegen/lvgl/components/LvglArcGenerator.ts
+// ../HoneyDesigner/src/codegen/lvgl/components/LvglArcGenerator.ts
 var LvglArcGenerator = class extends LvglBaseGenerator {
   generateCreation(component, parentRef, ctx) {
     const { x, y, width, height } = component.position;
@@ -41979,7 +41979,7 @@ var LvglArcGenerator = class extends LvglBaseGenerator {
   }
 };
 
-// src/codegen/lvgl/components/LvglRectGenerator.ts
+// ../HoneyDesigner/src/codegen/lvgl/components/LvglRectGenerator.ts
 var LvglRectGenerator = class extends LvglBaseGenerator {
   generateCreation(component, parentRef, ctx) {
     const { x, y, width, height } = component.position;
@@ -42093,7 +42093,7 @@ var LvglRectGenerator = class extends LvglBaseGenerator {
   }
 };
 
-// src/codegen/lvgl/components/LvglCircleGenerator.ts
+// ../HoneyDesigner/src/codegen/lvgl/components/LvglCircleGenerator.ts
 var LvglCircleGenerator = class extends LvglBaseGenerator {
   generateCreation(component, parentRef, ctx) {
     const { x, y } = this.resolvePosition(component);
@@ -42185,7 +42185,7 @@ var LvglCircleGenerator = class extends LvglBaseGenerator {
   }
 };
 
-// src/codegen/lvgl/components/LvglVideoGenerator.ts
+// ../HoneyDesigner/src/codegen/lvgl/components/LvglVideoGenerator.ts
 var LvglVideoGenerator = class extends LvglBaseGenerator {
   generateCreation(component, parentRef, ctx) {
     const { x, y, width, height } = component.position;
@@ -42221,7 +42221,7 @@ var LvglVideoGenerator = class extends LvglBaseGenerator {
   }
 };
 
-// src/codegen/lvgl/components/LvglLottieGenerator.ts
+// ../HoneyDesigner/src/codegen/lvgl/components/LvglLottieGenerator.ts
 var LvglLottieGenerator = class extends LvglBaseGenerator {
   generateCreation(component, parentRef, ctx) {
     const { x, y, width, height } = component.position;
@@ -42280,7 +42280,7 @@ var LvglLottieGenerator = class extends LvglBaseGenerator {
   }
 };
 
-// src/codegen/lvgl/components/Lvgl3DGenerator.ts
+// ../HoneyDesigner/src/codegen/lvgl/components/Lvgl3DGenerator.ts
 var Lvgl3DGenerator = class extends LvglBaseGenerator {
   generateCreation(component, parentRef, ctx) {
     const { x, y, width, height } = component.position;
@@ -42338,7 +42338,7 @@ var Lvgl3DGenerator = class extends LvglBaseGenerator {
   }
 };
 
-// src/codegen/lvgl/components/LvglTimeLabelGenerator.ts
+// ../HoneyDesigner/src/codegen/lvgl/components/LvglTimeLabelGenerator.ts
 var LvglTimeLabelGenerator = class extends LvglBaseGenerator {
   generateCreation(component, parentRef, ctx) {
     const { x, y } = this.resolvePosition(component);
@@ -42486,7 +42486,7 @@ var LvglTimeLabelGenerator = class extends LvglBaseGenerator {
   }
 };
 
-// src/codegen/lvgl/components/LvglTimerLabelGenerator.ts
+// ../HoneyDesigner/src/codegen/lvgl/components/LvglTimerLabelGenerator.ts
 var LvglTimerLabelGenerator = class extends LvglBaseGenerator {
   generateCreation(component, parentRef, ctx) {
     const { x, y } = this.resolvePosition(component);
@@ -42645,7 +42645,7 @@ var LvglTimerLabelGenerator = class extends LvglBaseGenerator {
   }
 };
 
-// src/codegen/lvgl/components/LvglListGenerator.ts
+// ../HoneyDesigner/src/codegen/lvgl/components/LvglListGenerator.ts
 var LvglListGenerator = class extends LvglBaseGenerator {
   generateCreation(component, parentRef, ctx) {
     const { x, y } = this.resolvePosition(component);
@@ -42707,7 +42707,7 @@ var LvglListGenerator = class extends LvglBaseGenerator {
   }
 };
 
-// src/codegen/lvgl/components/LvglListItemGenerator.ts
+// ../HoneyDesigner/src/codegen/lvgl/components/LvglListItemGenerator.ts
 var LvglListItemGenerator = class extends LvglBaseGenerator {
   generateCreation(component, parentRef, ctx) {
     const { width, height } = this.resolveSize(component);
@@ -42727,7 +42727,7 @@ var LvglListItemGenerator = class extends LvglBaseGenerator {
   }
 };
 
-// src/codegen/lvgl/components/LvglSwitchGenerator.ts
+// ../HoneyDesigner/src/codegen/lvgl/components/LvglSwitchGenerator.ts
 var LvglSwitchGenerator = class extends LvglBaseGenerator {
   generateCreation(component, parentRef, _ctx) {
     const { x, y } = this.resolvePosition(component);
@@ -42747,7 +42747,7 @@ var LvglSwitchGenerator = class extends LvglBaseGenerator {
   }
 };
 
-// src/codegen/lvgl/components/LvglSliderGenerator.ts
+// ../HoneyDesigner/src/codegen/lvgl/components/LvglSliderGenerator.ts
 var LvglSliderGenerator = class extends LvglBaseGenerator {
   generateCreation(component, parentRef, _ctx) {
     const { x, y } = this.resolvePosition(component);
@@ -42773,7 +42773,7 @@ var LvglSliderGenerator = class extends LvglBaseGenerator {
   }
 };
 
-// src/codegen/lvgl/components/LvglProgressBarGenerator.ts
+// ../HoneyDesigner/src/codegen/lvgl/components/LvglProgressBarGenerator.ts
 var LvglProgressBarGenerator = class extends LvglBaseGenerator {
   generateCreation(component, parentRef, _ctx) {
     const { x, y } = this.resolvePosition(component);
@@ -42818,7 +42818,7 @@ var LvglProgressBarGenerator = class extends LvglBaseGenerator {
   }
 };
 
-// src/codegen/lvgl/components/LvglDefaultGenerator.ts
+// ../HoneyDesigner/src/codegen/lvgl/components/LvglDefaultGenerator.ts
 var LvglDefaultGenerator = class extends LvglBaseGenerator {
   generateCreation(component, parentRef, ctx) {
     const { x, y, width, height } = component.position;
@@ -42834,7 +42834,7 @@ var LvglDefaultGenerator = class extends LvglBaseGenerator {
   }
 };
 
-// src/codegen/lvgl/components/LvglQbcodeGenerator.ts
+// ../HoneyDesigner/src/codegen/lvgl/components/LvglQbcodeGenerator.ts
 var LvglQbcodeGenerator = class extends LvglBaseGenerator {
   generateCreation(component, parentRef, _ctx) {
     const { x, y } = this.resolvePosition(component);
@@ -42885,7 +42885,7 @@ var LvglQbcodeGenerator = class extends LvglBaseGenerator {
   }
 };
 
-// src/codegen/lvgl/components/LvglSvgGenerator.ts
+// ../HoneyDesigner/src/codegen/lvgl/components/LvglSvgGenerator.ts
 var LvglSvgGenerator = class extends LvglBaseGenerator {
   generateCreation(component, parentRef, _ctx) {
     const { x, y } = this.resolvePosition(component);
@@ -42915,7 +42915,7 @@ var LvglSvgGenerator = class extends LvglBaseGenerator {
   }
 };
 
-// src/codegen/lvgl/components/LvglGifGenerator.ts
+// ../HoneyDesigner/src/codegen/lvgl/components/LvglGifGenerator.ts
 var LvglGifGenerator = class extends LvglBaseGenerator {
   generateCreation(component, parentRef, ctx) {
     const { x, y } = this.resolvePosition(component);
@@ -42941,7 +42941,7 @@ var LvglGifGenerator = class extends LvglBaseGenerator {
   }
 };
 
-// src/codegen/lvgl/components/index.ts
+// ../HoneyDesigner/src/codegen/lvgl/components/index.ts
 var LvglComponentGeneratorFactory = class {
   static {
     this.generators = /* @__PURE__ */ new Map();
@@ -42986,7 +42986,7 @@ var LvglComponentGeneratorFactory = class {
   }
 };
 
-// src/codegen/lvgl/events/LvglRadioEventGenerator.ts
+// ../HoneyDesigner/src/codegen/lvgl/events/LvglRadioEventGenerator.ts
 var LvglRadioEventGenerator = class {
   /**
    * Radio event binding is handled at the parent container level via
@@ -43003,7 +43003,7 @@ var LvglRadioEventGenerator = class {
   }
 };
 
-// src/codegen/lvgl/LvglSwitchViewMapper.ts
+// ../HoneyDesigner/src/codegen/lvgl/LvglSwitchViewMapper.ts
 init_viewTransition();
 var DEFAULT_ANIM_DURATION = 300;
 var SWITCH_OUT_STILL = /* @__PURE__ */ new Set([
@@ -43126,7 +43126,7 @@ function generateSwitchViewCode(targetViewId, switchInStyle, switchOutStyle, ind
 `;
 }
 
-// src/codegen/lvgl/events/LvglGenericEventGenerator.ts
+// ../HoneyDesigner/src/codegen/lvgl/events/LvglGenericEventGenerator.ts
 var HML_TO_LVGL_EVENT = {
   "onClick": "LV_EVENT_CLICKED",
   "onLongPress": "LV_EVENT_LONG_PRESSED",
@@ -43323,7 +43323,7 @@ var LvglGenericEventGenerator = class {
   }
 };
 
-// src/codegen/lvgl/events/index.ts
+// ../HoneyDesigner/src/codegen/lvgl/events/index.ts
 var genericGenerator = new LvglGenericEventGenerator();
 var LvglEventGeneratorFactory = class {
   static {
@@ -43355,7 +43355,7 @@ var LvglEventGeneratorFactory = class {
   }
 };
 
-// src/codegen/lvgl/LvglAnimationGenerator.ts
+// ../HoneyDesigner/src/codegen/lvgl/LvglAnimationGenerator.ts
 var HELPER_DEFS = {
   x: {
     cb: "_hg_anim_x_cb",
@@ -44150,7 +44150,7 @@ var LvglAnimationGenerator = class {
   }
 };
 
-// src/codegen/lvgl/LvglEntranceGenerator.ts
+// ../HoneyDesigner/src/codegen/lvgl/LvglEntranceGenerator.ts
 function baseOpacityOf(component) {
   if (component.type === "hg_image" || component.type === "hg_gif" || component.type === "hg_svg") {
     const n = Number(component.style?.transform?.opacity);
@@ -44334,7 +44334,7 @@ function generateLvglEntranceRegistration(view, componentMap) {
   return code;
 }
 
-// src/codegen/lvgl/LvglPressFeedbackGenerator.ts
+// ../HoneyDesigner/src/codegen/lvgl/LvglPressFeedbackGenerator.ts
 var LV_SCALE_ONE = 256;
 var LV_TRANSITION_MS = 120;
 function computeLvglPressFeedback(view, componentMap) {
@@ -44398,7 +44398,7 @@ function generateLvglPressFeedbackRegistration(view, componentMap) {
   return code;
 }
 
-// src/codegen/lvgl/files/LvglSourceFileGenerator.ts
+// ../HoneyDesigner/src/codegen/lvgl/files/LvglSourceFileGenerator.ts
 var LvglSourceFileGenerator = class {
   constructor() {
     /** Per-component pre-generated animation code, keyed by component id. */
@@ -44648,7 +44648,7 @@ void ${designName}_lvgl_ui_create(void)
   }
 };
 
-// src/codegen/lvgl/files/LvglEntryFileGenerator.ts
+// ../HoneyDesigner/src/codegen/lvgl/files/LvglEntryFileGenerator.ts
 var LvglEntryFileGenerator = class {
   /**
    * Generate lvgl_generated_ui.h file content
@@ -44866,7 +44866,7 @@ var LvglEntryFileGenerator = class {
   }
 };
 
-// src/codegen/lvgl/files/LvglCallbackFileGenerator.ts
+// ../HoneyDesigner/src/codegen/lvgl/files/LvglCallbackFileGenerator.ts
 var LvglCallbackFileGenerator = class {
   /**
    * Generate {designName}_lvgl_callbacks.h
@@ -44953,7 +44953,7 @@ var LvglCallbackFileGenerator = class {
   }
 };
 
-// src/codegen/lvgl/files/LvglProtectedAreaMerger.ts
+// ../HoneyDesigner/src/codegen/lvgl/files/LvglProtectedAreaMerger.ts
 var LvglProtectedAreaMerger = class {
   /**
    * Merge protected area code: extract user code from existing, merge into corresponding protected areas in generated
@@ -44993,15 +44993,15 @@ var LvglProtectedAreaMerger = class {
   }
 };
 
-// src/codegen/lvgl/resources/LvglRomfsPackager.ts
+// ../HoneyDesigner/src/codegen/lvgl/resources/LvglRomfsPackager.ts
 import * as fs17 from "fs";
 import * as path19 from "path";
 
-// src/simulation/RomfsPack.ts
+// ../HoneyDesigner/src/simulation/RomfsPack.ts
 import * as fs16 from "fs";
 import * as path18 from "path";
 
-// src/simulation/RomfsC.ts
+// ../HoneyDesigner/src/simulation/RomfsC.ts
 function isRomfsFolder(node) {
   return "children" in node;
 }
@@ -45096,7 +45096,7 @@ function romfsRootName(outputFileName) {
   return Array.from(base).map((ch) => isRomfsAlnum(ch) || ch === "_" ? ch : "_").join("") + "_root";
 }
 
-// src/simulation/RomfsBin.ts
+// ../HoneyDesigner/src/simulation/RomfsBin.ts
 var DIRENT_SIZE = 16;
 var DIRENT_FILE = 0;
 var DIRENT_DIR = 1;
@@ -45197,7 +45197,7 @@ function generateRomfsBin(files, baseAddr) {
   };
 }
 
-// src/simulation/RomfsPack.ts
+// ../HoneyDesigner/src/simulation/RomfsPack.ts
 function readRomfsDir(inputDir) {
   const files = /* @__PURE__ */ new Map();
   const walk = (dir, rel) => {
@@ -45233,7 +45233,7 @@ function writeRomfsArtifacts(options) {
   }
 }
 
-// src/codegen/lvgl/resources/LvglRomfsPackager.ts
+// ../HoneyDesigner/src/codegen/lvgl/resources/LvglRomfsPackager.ts
 var DEFAULT_ROMFS_BASE_ADDR2 = "0x704D1400";
 var LvglRomfsPackager = class {
   /**
@@ -45417,7 +45417,7 @@ var LvglRomfsPackager = class {
   }
 };
 
-// src/codegen/lvgl/files/LvglImgDscListGenerator.ts
+// ../HoneyDesigner/src/codegen/lvgl/files/LvglImgDscListGenerator.ts
 var LvglImgDscListGenerator = class {
   /**
    * Generate lv_img_dsc_list.h header content
@@ -45675,7 +45675,7 @@ var LvglImgDscListGenerator = class {
   }
 };
 
-// src/codegen/lvgl/LvglCCodeGenerator.ts
+// ../HoneyDesigner/src/codegen/lvgl/LvglCCodeGenerator.ts
 var LvglCCodeGenerator = class {
   constructor(components, options) {
     // File generators
@@ -45933,7 +45933,7 @@ var LvglCCodeGenerator = class {
   }
 };
 
-// src/codegen/CodeGeneratorFactory.ts
+// ../HoneyDesigner/src/codegen/CodeGeneratorFactory.ts
 var CodeGeneratorFactory = class {
   static {
     this.generators = /* @__PURE__ */ new Map([
@@ -45968,7 +45968,7 @@ var CodeGeneratorFactory = class {
   }
 };
 
-// src/codegen/EntryFileGenerator.ts
+// ../HoneyDesigner/src/codegen/EntryFileGenerator.ts
 import * as fs19 from "fs";
 import * as path21 from "path";
 function macroSuffix(name) {
@@ -46117,7 +46117,7 @@ static int app_romfs_check(const char *path, const char *expect)
   }
 };
 
-// src/project-i18n/files.ts
+// ../HoneyDesigner/src/project-i18n/files.ts
 import * as fs20 from "fs";
 import * as path22 from "path";
 import { createHash as createHash2 } from "crypto";
@@ -46155,7 +46155,7 @@ function loadProjectI18nCatalog(projectRoot, defaultLocale = "en-US") {
   return readProjectI18nCatalogFile(projectRoot, defaultLocale).catalog ?? createEmptyCatalog(defaultLocale);
 }
 
-// src/codegen/projectValidation.ts
+// ../HoneyDesigner/src/codegen/projectValidation.ts
 var C_RESERVED_WORDS = /* @__PURE__ */ new Set([
   // C89
   "auto",
@@ -46327,7 +46327,7 @@ function validateProject(designs, options) {
   return { issues, hasErrors: issues.some((issue) => issue.severity === "error") };
 }
 
-// src/codegen/engineSupport.ts
+// ../HoneyDesigner/src/codegen/engineSupport.ts
 var COMPONENT_ENGINE_SUPPORT = {
   honeygui: /* @__PURE__ */ new Set([
     "hg_checkbox",
@@ -46350,7 +46350,7 @@ var COMPONENT_ENGINE_SUPPORT = {
   ])
 };
 
-// src/common/AssetVersion.ts
+// ../HoneyDesigner/src/common/AssetVersion.ts
 import * as fs21 from "fs";
 import * as path23 from "path";
 var ROMFS_VERSION_FILE = "version.txt";
@@ -46441,7 +46441,7 @@ function formatVersionFile(assetId) {
 `;
 }
 
-// src/services/CodeGenerator.ts
+// ../HoneyDesigner/src/services/CodeGenerator.ts
 var CodeGenerator = class {
   /**
    * 扫描项目中的所有 HML 文件
@@ -46762,11 +46762,11 @@ var CodeGenerator = class {
   }
 };
 
-// src/services/HmlValidationService.ts
+// ../HoneyDesigner/src/services/HmlValidationService.ts
 import * as fs23 from "fs";
 import * as path25 from "path";
 
-// src/hml/tagScan.ts
+// ../HoneyDesigner/src/hml/tagScan.ts
 function scanOpenTags(content, tagName) {
   const tags = [];
   const startRe = /<([A-Za-z_][A-Za-z0-9_.:-]*)/g;
@@ -46825,7 +46825,7 @@ function parseTagAttributes(attrsText) {
   return attrs;
 }
 
-// src/hml/timerNav.ts
+// ../HoneyDesigner/src/hml/timerNav.ts
 function forEachLiveTimerSwitchView(comp, sourceIsView, cb) {
   const timers = comp.data?.timers || [];
   timers.forEach((timer, timerIndex) => {
@@ -46853,7 +46853,7 @@ function forEachLiveTimerSwitchView(comp, sourceIsView, cb) {
   });
 }
 
-// src/webview/utils/validation.ts
+// ../HoneyDesigner/src/webview/utils/validation.ts
 var C_KEYWORDS = /* @__PURE__ */ new Set([
   "auto",
   "break",
@@ -46913,7 +46913,7 @@ function validateComponentId(id, existingIds, currentId) {
   return isUniqueId(id, existingIds, currentId);
 }
 
-// src/shared/componentGeometry.ts
+// ../HoneyDesigner/src/shared/componentGeometry.ts
 function absoluteRectOf(components, comp) {
   let x = comp.position?.x ?? 0;
   let y = comp.position?.y ?? 0;
@@ -46943,7 +46943,7 @@ function rectContains(outer, inner, tolerance = 0) {
   return inner.x >= outer.x - tolerance && inner.y >= outer.y - tolerance && inner.x + inner.width <= outer.x + outer.width + tolerance && inner.y + inner.height <= outer.y + outer.height + tolerance;
 }
 
-// src/shared/hmlAttributeNames.ts
+// ../HoneyDesigner/src/shared/hmlAttributeNames.ts
 var HML_ATTRIBUTE_NAMES = [
   "animateStep",
   "appId",
@@ -47135,7 +47135,7 @@ var HML_ATTRIBUTE_NAMES = [
 ];
 var HML_ATTRIBUTE_NAME_SET = new Set(HML_ATTRIBUTE_NAMES);
 
-// src/services/HmlValidationService.ts
+// ../HoneyDesigner/src/services/HmlValidationService.ts
 var LABEL_TYPES = /* @__PURE__ */ new Set(["hg_label", "hg_time_label", "hg_timer_label"]);
 var MIN_TOUCH_TARGET = 32;
 var LAYOUT_TOLERANCE = 4;
@@ -48219,13 +48219,13 @@ var HmlValidationService = class {
   }
 };
 
-// src/simulation/BuildCore.ts
+// ../HoneyDesigner/src/simulation/BuildCore.ts
 init_vscode();
 import * as path48 from "path";
 import * as fs54 from "fs";
 import { spawn as spawn4 } from "child_process";
 
-// node_modules/minimatch/node_modules/balanced-match/dist/esm/index.js
+// ../HoneyDesigner/node_modules/minimatch/node_modules/balanced-match/dist/esm/index.js
 var balanced = (a, b, str) => {
   const ma = a instanceof RegExp ? maybeMatch(a, str) : a;
   const mb = b instanceof RegExp ? maybeMatch(b, str) : b;
@@ -48278,7 +48278,7 @@ var range = (a, b, str) => {
   return result;
 };
 
-// node_modules/minimatch/node_modules/brace-expansion/dist/esm/index.js
+// ../HoneyDesigner/node_modules/minimatch/node_modules/brace-expansion/dist/esm/index.js
 var escSlash = "\0SLASH" + Math.random() + "\0";
 var escOpen = "\0OPEN" + Math.random() + "\0";
 var escClose = "\0CLOSE" + Math.random() + "\0";
@@ -48438,7 +48438,7 @@ function expand_(str, max, isTop) {
   return expansions;
 }
 
-// node_modules/minimatch/dist/esm/assert-valid-pattern.js
+// ../HoneyDesigner/node_modules/minimatch/dist/esm/assert-valid-pattern.js
 var MAX_PATTERN_LENGTH = 1024 * 64;
 var assertValidPattern = (pattern) => {
   if (typeof pattern !== "string") {
@@ -48449,7 +48449,7 @@ var assertValidPattern = (pattern) => {
   }
 };
 
-// node_modules/minimatch/dist/esm/brace-expressions.js
+// ../HoneyDesigner/node_modules/minimatch/dist/esm/brace-expressions.js
 var posixClasses = {
   "[:alnum:]": ["\\p{L}\\p{Nl}\\p{Nd}", true],
   "[:alpha:]": ["\\p{L}\\p{Nl}", true],
@@ -48558,7 +48558,7 @@ var parseClass = (glob, position) => {
   return [comb, uflag, endPos - pos, true];
 };
 
-// node_modules/minimatch/dist/esm/unescape.js
+// ../HoneyDesigner/node_modules/minimatch/dist/esm/unescape.js
 var unescape = (s, { windowsPathsNoEscape = false, magicalBraces = true } = {}) => {
   if (magicalBraces) {
     return windowsPathsNoEscape ? s.replace(/\[([^/\\])\]/g, "$1") : s.replace(/((?!\\).|^)\[([^/\\])\]/g, "$1$2").replace(/\\([^/])/g, "$1");
@@ -48566,7 +48566,7 @@ var unescape = (s, { windowsPathsNoEscape = false, magicalBraces = true } = {}) 
   return windowsPathsNoEscape ? s.replace(/\[([^/\\{}])\]/g, "$1") : s.replace(/((?!\\).|^)\[([^/\\{}])\]/g, "$1$2").replace(/\\([^/{}])/g, "$1");
 };
 
-// node_modules/minimatch/dist/esm/ast.js
+// ../HoneyDesigner/node_modules/minimatch/dist/esm/ast.js
 var _a;
 var types = /* @__PURE__ */ new Set(["!", "?", "+", "*", "@"]);
 var isExtglobType = (c) => types.has(c);
@@ -49210,7 +49210,7 @@ var AST = class {
 };
 _a = AST;
 
-// node_modules/minimatch/dist/esm/escape.js
+// ../HoneyDesigner/node_modules/minimatch/dist/esm/escape.js
 var escape = (s, { windowsPathsNoEscape = false, magicalBraces = false } = {}) => {
   if (magicalBraces) {
     return windowsPathsNoEscape ? s.replace(/[?*()[\]{}]/g, "[$&]") : s.replace(/[?*()[\]\\{}]/g, "\\$&");
@@ -49218,7 +49218,7 @@ var escape = (s, { windowsPathsNoEscape = false, magicalBraces = false } = {}) =
   return windowsPathsNoEscape ? s.replace(/[?*()[\]]/g, "[$&]") : s.replace(/[?*()[\]\\]/g, "\\$&");
 };
 
-// node_modules/minimatch/dist/esm/index.js
+// ../HoneyDesigner/node_modules/minimatch/dist/esm/index.js
 var minimatch = (p, pattern, options = {}) => {
   assertValidPattern(pattern);
   if (!options.nocomment && pattern.charAt(0) === "#") {
@@ -50027,11 +50027,11 @@ minimatch.Minimatch = Minimatch;
 minimatch.escape = escape;
 minimatch.unescape = unescape;
 
-// src/services/ImageConverterService.ts
+// ../HoneyDesigner/src/services/ImageConverterService.ts
 import * as path30 from "path";
 import * as fs29 from "fs";
 
-// tools/image-converter/compress/fastlz.ts
+// ../HoneyDesigner/tools/image-converter/compress/fastlz.ts
 var ALGORITHM_FASTLZ = 1;
 var LITERAL_RUN = 1;
 var SHORT_MATCH = 2;
@@ -50193,7 +50193,7 @@ var FastLzCompression = class {
   }
 };
 
-// tools/image-converter/compress/yuv.ts
+// ../HoneyDesigner/tools/image-converter/compress/yuv.ts
 var COMPRESS_YUV = 3;
 var COMPRESS_YUV_FASTLZ = 2;
 var YUVCompression = class {
@@ -50344,12 +50344,12 @@ var YUVCompression = class {
   }
 };
 
-// tools/image-to-jpeg-converter/src/converter.ts
+// ../HoneyDesigner/tools/image-to-jpeg-converter/src/converter.ts
 import * as fs27 from "fs";
 import * as path29 from "path";
 import * as os from "os";
 
-// tools/image-to-jpeg-converter/src/validator.ts
+// ../HoneyDesigner/tools/image-to-jpeg-converter/src/validator.ts
 import * as fs24 from "fs";
 import * as path27 from "path";
 var InputValidator = class {
@@ -50646,7 +50646,7 @@ var InputValidator = class {
   }
 };
 
-// tools/image-to-jpeg-converter/src/ffmpeg-executor.ts
+// ../HoneyDesigner/tools/image-to-jpeg-converter/src/ffmpeg-executor.ts
 import { spawn } from "child_process";
 import * as fs25 from "fs";
 var FFmpegExecutor = class {
@@ -51052,7 +51052,7 @@ var FFmpegExecutor = class {
   }
 };
 
-// tools/image-to-jpeg-converter/src/header-generator.ts
+// ../HoneyDesigner/tools/image-to-jpeg-converter/src/header-generator.ts
 var HeaderGenerator = class {
   /**
    * Generates an RGB data header structure.
@@ -51301,7 +51301,7 @@ var HeaderGenerator = class {
   }
 };
 
-// tools/image-to-jpeg-converter/src/file-assembler.ts
+// ../HoneyDesigner/tools/image-to-jpeg-converter/src/file-assembler.ts
 import * as fs26 from "fs";
 import * as path28 from "path";
 var FileAssembler = class {
@@ -51438,7 +51438,7 @@ var FileAssembler = class {
   }
 };
 
-// tools/image-to-jpeg-converter/src/alignment.ts
+// ../HoneyDesigner/tools/image-to-jpeg-converter/src/alignment.ts
 function mcuSizeOf(samplingFactor) {
   switch (samplingFactor) {
     case 420 /* YUV420 */:
@@ -51467,7 +51467,7 @@ function computeEncodedDimensions(width, height, samplingFactor, align, min) {
   };
 }
 
-// tools/image-to-jpeg-converter/src/converter.ts
+// ../HoneyDesigner/tools/image-to-jpeg-converter/src/converter.ts
 var Converter = class {
   /**
    * Creates a new Converter instance.
@@ -51763,13 +51763,13 @@ var Converter = class {
   }
 };
 
-// tools/image-to-jpeg-converter/src/index.ts
+// ../HoneyDesigner/tools/image-to-jpeg-converter/src/index.ts
 async function convertToJpeg(config) {
   const converter = new Converter();
   return converter.convert(config);
 }
 
-// src/utils/imageAlpha.ts
+// ../HoneyDesigner/src/utils/imageAlpha.ts
 var import_pngjs2 = __toESM(require_png());
 import * as fs28 from "fs";
 var PNG_SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10];
@@ -51807,7 +51807,7 @@ function imageFileHasAlpha(imagePath) {
   }
 }
 
-// src/services/ImageConverterService.ts
+// ../HoneyDesigner/src/services/ImageConverterService.ts
 var ImageConverterService = class _ImageConverterService {
   constructor(sdkPath) {
   }
@@ -52066,17 +52066,17 @@ var ImageConverterService = class _ImageConverterService {
   }
 };
 
-// src/services/VideoConverterService.ts
+// ../HoneyDesigner/src/services/VideoConverterService.ts
 import * as path36 from "path";
 import * as fs35 from "fs";
 import { spawn as spawn3 } from "child_process";
 
-// tools/video-converter-ts/src/converter.ts
+// ../HoneyDesigner/tools/video-converter-ts/src/converter.ts
 import * as fs34 from "fs";
 import * as os2 from "os";
 import * as path35 from "path";
 
-// tools/video-converter-ts/src/errors.ts
+// ../HoneyDesigner/tools/video-converter-ts/src/errors.ts
 var VideoConverterError = class _VideoConverterError extends Error {
   constructor(message) {
     super(message);
@@ -52114,7 +52114,7 @@ var FFmpegError2 = class _FFmpegError extends VideoConverterError {
   }
 };
 
-// tools/video-converter-ts/src/parser.ts
+// ../HoneyDesigner/tools/video-converter-ts/src/parser.ts
 import { execFile } from "child_process";
 import { promisify } from "util";
 import * as fs30 from "fs";
@@ -52335,7 +52335,7 @@ var VideoParser = class {
   }
 };
 
-// tools/video-converter-ts/src/ffmpeg-builder.ts
+// ../HoneyDesigner/tools/video-converter-ts/src/ffmpeg-builder.ts
 import * as path32 from "path";
 var FFmpegBuilder = class _FFmpegBuilder {
   static {
@@ -52660,7 +52660,7 @@ var FFmpegBuilder = class _FFmpegBuilder {
   }
 };
 
-// tools/video-converter-ts/src/ffmpeg-executor.ts
+// ../HoneyDesigner/tools/video-converter-ts/src/ffmpeg-executor.ts
 import { spawn as spawn2, execFile as execFile2 } from "child_process";
 import { promisify as promisify2 } from "util";
 var execFileAsync2 = promisify2(execFile2);
@@ -52851,7 +52851,7 @@ Error output: ${stderr}`
   }
 };
 
-// tools/video-converter-ts/src/postprocess/mjpeg-packer.ts
+// ../HoneyDesigner/tools/video-converter-ts/src/postprocess/mjpeg-packer.ts
 import * as fs31 from "fs";
 import * as path33 from "path";
 var MjpegPacker = class _MjpegPacker {
@@ -53013,7 +53013,7 @@ var MjpegPacker = class _MjpegPacker {
   }
 };
 
-// tools/video-converter-ts/src/postprocess/avi-aligner.ts
+// ../HoneyDesigner/tools/video-converter-ts/src/postprocess/avi-aligner.ts
 import * as fs32 from "fs";
 import * as path34 from "path";
 var AviAligner = class _AviAligner {
@@ -53452,7 +53452,7 @@ var AviAligner = class _AviAligner {
   }
 };
 
-// tools/video-converter-ts/src/postprocess/h264-packer.ts
+// ../HoneyDesigner/tools/video-converter-ts/src/postprocess/h264-packer.ts
 import * as fs33 from "fs";
 var BitReader = class {
   constructor(data) {
@@ -53764,7 +53764,7 @@ var H264Packer = class {
   }
 };
 
-// tools/video-converter-ts/src/preprocess/video-scaler.ts
+// ../HoneyDesigner/tools/video-converter-ts/src/preprocess/video-scaler.ts
 var VideoScaler = class {
   /**
    * Create a new VideoScaler.
@@ -53816,7 +53816,7 @@ var VideoScaler = class {
   }
 };
 
-// tools/video-converter-ts/src/preprocess/video-cropper.ts
+// ../HoneyDesigner/tools/video-converter-ts/src/preprocess/video-cropper.ts
 var VideoCropper = class {
   /**
    * Create a new VideoCropper.
@@ -53873,7 +53873,7 @@ var VideoCropper = class {
   }
 };
 
-// tools/video-converter-ts/src/converter.ts
+// ../HoneyDesigner/tools/video-converter-ts/src/converter.ts
 var VideoConverter = class {
   /**
    * Create a new VideoConverter
@@ -54107,7 +54107,7 @@ var VideoConverter = class {
   }
 };
 
-// src/services/VideoConverterService.ts
+// ../HoneyDesigner/src/services/VideoConverterService.ts
 var VideoConverterService = class {
   constructor(logCallback, progressCallback) {
     this.logCallback = logCallback;
@@ -54265,14 +54265,14 @@ var VideoConverterService = class {
   }
 };
 
-// src/services/Model3DConverterService.ts
+// ../HoneyDesigner/src/services/Model3DConverterService.ts
 import * as path39 from "path";
 import * as fs40 from "fs";
 
-// tools/model-converter/obj-converter.ts
+// ../HoneyDesigner/tools/model-converter/obj-converter.ts
 import * as fs37 from "fs";
 
-// tools/model-converter/obj-parser.ts
+// ../HoneyDesigner/tools/model-converter/obj-parser.ts
 import * as fs36 from "fs";
 import * as path37 from "path";
 var OBJParser = class {
@@ -54530,11 +54530,11 @@ var OBJParser = class {
   }
 };
 
-// tools/model-converter/types.ts
+// ../HoneyDesigner/tools/model-converter/types.ts
 var TOOL_VERSION = 5;
 var MAGIC = 13124;
 
-// tools/model-converter/obj-converter.ts
+// ../HoneyDesigner/tools/model-converter/obj-converter.ts
 var OBJConverter = class {
   convert(objPath, binPath, txtPath, outputDir) {
     const parser = new OBJParser();
@@ -54690,10 +54690,10 @@ var OBJConverter = class {
   }
 };
 
-// tools/model-converter/gltf-converter.ts
+// ../HoneyDesigner/tools/model-converter/gltf-converter.ts
 import * as fs39 from "fs";
 
-// tools/model-converter/gltf-parser.ts
+// ../HoneyDesigner/tools/model-converter/gltf-parser.ts
 import * as fs38 from "fs";
 import * as path38 from "path";
 var GLTFParser = class {
@@ -55078,7 +55078,7 @@ var GLTFParser = class {
   }
 };
 
-// tools/model-converter/gltf-converter.ts
+// ../HoneyDesigner/tools/model-converter/gltf-converter.ts
 var GLTFConverter = class {
   convert(gltfPath, binPath, txtPath, outputDir) {
     const parser = new GLTFParser();
@@ -55467,7 +55467,7 @@ var DataBlob = class {
   }
 };
 
-// src/services/Model3DConverterService.ts
+// ../HoneyDesigner/src/services/Model3DConverterService.ts
 var Model3DConverterService = class {
   constructor(sdkPath) {
     this.objConverter = new OBJConverter();
@@ -55560,22 +55560,22 @@ var Model3DConverterService = class {
   }
 };
 
-// src/services/FontConverterService.ts
+// ../HoneyDesigner/src/services/FontConverterService.ts
 import * as fs48 from "fs";
 import * as path43 from "path";
 
-// tools/font-converter/src/bitmap-generator.ts
+// ../HoneyDesigner/tools/font-converter/src/bitmap-generator.ts
 import * as fs46 from "fs";
 
-// tools/font-converter/src/font-generator.ts
+// ../HoneyDesigner/tools/font-converter/src/font-generator.ts
 import * as fs45 from "fs";
 import * as path42 from "path";
 
-// tools/font-converter/src/font-parser.ts
+// ../HoneyDesigner/tools/font-converter/src/font-parser.ts
 var opentype = __toESM(require_opentype());
 import * as fs42 from "fs";
 
-// tools/font-converter/src/errors.ts
+// ../HoneyDesigner/tools/font-converter/src/errors.ts
 var FontConverterError = class _FontConverterError extends Error {
   /**
    * Creates a new FontConverterError
@@ -55699,7 +55699,7 @@ function createFileWriteError(filePath, cause) {
   });
 }
 
-// tools/font-converter/src/path-utils.ts
+// ../HoneyDesigner/tools/font-converter/src/path-utils.ts
 import * as path40 from "path";
 import * as fs41 from "fs";
 import * as os3 from "os";
@@ -55943,7 +55943,7 @@ var PathUtils = class {
   }
 };
 
-// tools/font-converter/src/font-parser.ts
+// ../HoneyDesigner/tools/font-converter/src/font-parser.ts
 var FontParser = class {
   constructor() {
     this.font = null;
@@ -56253,10 +56253,10 @@ var FontParser = class {
   }
 };
 
-// tools/font-converter/src/charset-processor.ts
+// ../HoneyDesigner/tools/font-converter/src/charset-processor.ts
 import * as fs44 from "fs";
 
-// tools/font-converter/package.json
+// ../HoneyDesigner/tools/font-converter/package.json
 var package_default = {
   name: "@font-tools/converter-ts",
   version: "3.3.1",
@@ -56270,7 +56270,7 @@ var package_default = {
   }
 };
 
-// tools/font-converter/src/constants.ts
+// ../HoneyDesigner/tools/font-converter/src/constants.ts
 function getPackageVersion() {
   try {
     const versionStr = package_default.version || "3.2.0";
@@ -56385,7 +56385,7 @@ var BUFFER_SIZES = {
   // 256KB
 };
 
-// tools/font-converter/src/codepage-parser.ts
+// ../HoneyDesigner/tools/font-converter/src/codepage-parser.ts
 import * as fs43 from "fs";
 import * as path41 from "path";
 var CodePageParser = class {
@@ -56556,7 +56556,7 @@ var CodePageParser = class {
   }
 };
 
-// tools/font-converter/src/charset-processor.ts
+// ../HoneyDesigner/tools/font-converter/src/charset-processor.ts
 var CharsetProcessor = class _CharsetProcessor {
   /**
    * Parse a .cst (Character Set) file
@@ -56765,7 +56765,7 @@ var CharsetProcessor = class _CharsetProcessor {
   }
 };
 
-// tools/font-converter/src/font-generator.ts
+// ../HoneyDesigner/tools/font-converter/src/font-generator.ts
 var FontGenerator = class {
   /**
    * Creates a new FontGenerator
@@ -56943,7 +56943,7 @@ var FontGenerator = class {
   }
 };
 
-// tools/font-converter/src/binary-writer.ts
+// ../HoneyDesigner/tools/font-converter/src/binary-writer.ts
 var BinaryWriter = class {
   /**
    * Creates a new BinaryWriter with the specified initial capacity
@@ -57248,7 +57248,7 @@ var BinaryWriter = class {
   }
 };
 
-// tools/font-converter/src/bitmap-font-header.ts
+// ../HoneyDesigner/tools/font-converter/src/bitmap-font-header.ts
 function calculateStandardDimensions(fontSize, unitsPerEm, ascender, descender) {
   if (fontSize <= 0) {
     throw new Error(`fontSize must be positive, got ${fontSize}`);
@@ -57448,7 +57448,7 @@ var BitmapFontHeader = class _BitmapFontHeader {
   }
 };
 
-// tools/font-converter/src/image-processor.ts
+// ../HoneyDesigner/tools/font-converter/src/image-processor.ts
 var ImageProcessor = class {
   /**
    * Apply gamma correction to a grayscale image
@@ -57962,7 +57962,7 @@ var ImageProcessor = class {
   }
 };
 
-// tools/font-converter/src/bitmap-generator.ts
+// ../HoneyDesigner/tools/font-converter/src/bitmap-generator.ts
 var GLYPH_HEADER_V3_SIZE = 10;
 function clampInt16(value) {
   return Math.max(-32768, Math.min(32767, Math.round(value)));
@@ -58457,10 +58457,10 @@ var BitmapFontGenerator = class extends FontGenerator {
   }
 };
 
-// tools/font-converter/src/vector-generator.ts
+// ../HoneyDesigner/tools/font-converter/src/vector-generator.ts
 import * as fs47 from "fs";
 
-// tools/font-converter/src/vector-font-header.ts
+// ../HoneyDesigner/tools/font-converter/src/vector-font-header.ts
 var VectorFontHeader = class _VectorFontHeader {
   // units_per_em (uint16)
   /**
@@ -58626,7 +58626,7 @@ var VectorFontHeader = class _VectorFontHeader {
   }
 };
 
-// tools/font-converter/src/overlap-remover.ts
+// ../HoneyDesigner/tools/font-converter/src/overlap-remover.ts
 var ClipperLib = __toESM(require_clipper());
 var clipper = new ClipperLib.Clipper();
 clipper.ReverseSolution = true;
@@ -58662,7 +58662,7 @@ function removeOverlaps(contours) {
   return rings;
 }
 
-// tools/font-converter/src/vector-generator.ts
+// ../HoneyDesigner/tools/font-converter/src/vector-generator.ts
 function splitLongWindings(windings, maxLength) {
   const result = [];
   for (const winding of windings) {
@@ -59187,7 +59187,7 @@ var VectorFontGenerator = class extends FontGenerator {
   }
 };
 
-// src/services/FontConverterService.ts
+// ../HoneyDesigner/src/services/FontConverterService.ts
 var FontConverterService = class _FontConverterService {
   static {
     // 字符数阈值：超过此值使用 ADDRESS 模式（直接查表），否则使用 OFFSET 模式（紧凑索引）
@@ -59311,16 +59311,16 @@ var FontConverterService = class _FontConverterService {
   }
 };
 
-// src/services/GlassConverterService.ts
+// ../HoneyDesigner/src/services/GlassConverterService.ts
 init_vscode();
 import * as fs50 from "fs";
 import * as path44 from "path";
 
-// tools/glass-generator/generator.ts
+// ../HoneyDesigner/tools/glass-generator/generator.ts
 var import_pngjs3 = __toESM(require_png());
 import * as fs49 from "fs";
 
-// tools/glass-generator/types.ts
+// ../HoneyDesigner/tools/glass-generator/types.ts
 var VectorPath = class {
   constructor() {
     this.commands = [];
@@ -59433,7 +59433,7 @@ var DEFAULT_GLASS_CONFIG = {
   distortion: 0.05
 };
 
-// tools/glass-generator/generator.ts
+// ../HoneyDesigner/tools/glass-generator/generator.ts
 var GUI_HEADER_OFFSET = 14;
 var GlassGenerator2 = class {
   constructor(config = {}) {
@@ -59919,7 +59919,7 @@ var GlassGenerator2 = class {
   }
 };
 
-// src/services/GlassConverterService.ts
+// ../HoneyDesigner/src/services/GlassConverterService.ts
 var GlassConverterService = class {
   constructor() {
     this.bgImagePath = path44.join(__dirname, "../../../tools/glass-generator/bg.png");
@@ -59999,7 +59999,7 @@ var GlassConverterService = class {
   }
 };
 
-// src/common/RomfsConfig.ts
+// ../HoneyDesigner/src/common/RomfsConfig.ts
 import * as path45 from "path";
 var RomfsConfig = class {
   static {
@@ -60038,7 +60038,7 @@ var RomfsConfig = class {
   }
 };
 
-// src/simulation/ConversionCache.ts
+// ../HoneyDesigner/src/simulation/ConversionCache.ts
 import * as fs51 from "fs";
 var ConversionCache = class {
   constructor() {
@@ -60064,7 +60064,7 @@ var ConversionCache = class {
   }
 };
 
-// src/simulation/FontManifest.ts
+// ../HoneyDesigner/src/simulation/FontManifest.ts
 import * as fs52 from "fs";
 import * as path46 from "path";
 var MANIFEST_NAME = "font-manifest.json";
@@ -60118,7 +60118,7 @@ function manifestCovers(manifest, key, fingerprint, chars, precision) {
   return true;
 }
 
-// src/simulation/SConstructTemplate.ts
+// ../HoneyDesigner/src/simulation/SConstructTemplate.ts
 function buildSConstruct(opts) {
   const { libSim, projectSrc, lcd, platform } = opts;
   const includeDir = `${libSim}/include`;
@@ -60133,7 +60133,7 @@ sdl2_libdir = '${libSim}/SDL2-2.26.0-STATIC/lib'`;
   const cflags = platform === "linux" ? `menu_config.CFLAGS + ' -DDRV_LCD_WIDTH=${lcd.width} -DDRV_LCD_HEIGHT=${lcd.height} -DDRV_LCD_CORNER_RADIUS=${lcd.cornerRadius} -DDRV_PIXEL_BITS=${lcd.pixelBits} -I${includeDir}' + ' ' + sdl2_cflags` : `menu_config.CFLAGS + ' -DDRV_LCD_WIDTH=${lcd.width} -DDRV_LCD_HEIGHT=${lcd.height} -DDRV_LCD_CORNER_RADIUS=${lcd.cornerRadius} -DDRV_PIXEL_BITS=${lcd.pixelBits} -I${includeDir} -I' + sdl2_inc1 + ' -I' + sdl2_inc2`;
   const cpppath = platform === "linux" ? `env.AppendUnique(CPPPATH=['${includeDir}'])` : `env.AppendUnique(CPPPATH=['${includeDir}', sdl2_inc1, sdl2_inc2])`;
   const libpath = platform === "linux" ? `env.AppendUnique(LIBPATH=['${libDir}'])` : `env.AppendUnique(LIBPATH=['${libDir}', sdl2_libdir])`;
-  const libs = platform === "linux" ? `env.AppendUnique(LIBS=['gui', 'SDL2', 'GL', 'pthread', 'm', 'dl', 'stdc++'])` : `env.AppendUnique(LIBS=['mingw32', 'gui', 'SDL2main', 'SDL2', 'opengl32', 'gdi32', 'user32', 'winmm', 'imm32', 'ole32', 'oleaut32', 'version', 'uuid', 'advapi32', 'setupapi', 'shell32', 'dinput8', 'm'])`;
+  const libs = platform === "linux" ? `env.AppendUnique(LIBS=['gui', 'SDL2', 'GL', 'pthread', 'm', 'dl', 'stdc++'])` : `env.AppendUnique(LIBS=['mingw32', 'gui', 'SDL2main', 'SDL2', 'opengl32', 'gdi32', 'user32', 'winmm', 'imm32', 'ole32', 'oleaut32', 'version', 'uuid', 'advapi32', 'setupapi', 'shell32', 'dinput8', 'm', 'ws2_32'])`;
   return `import os
 import sys
 import menu_config
@@ -60189,16 +60189,16 @@ DoBuilding(TARGET, objs)
 `;
 }
 
-// src/utils/CharsetSourceResolver.ts
+// ../HoneyDesigner/src/utils/CharsetSourceResolver.ts
 import * as fs53 from "fs";
 import * as path47 from "path";
 
-// src/common/charsetPresets.ts
+// ../HoneyDesigner/src/common/charsetPresets.ts
 function isPresetValue(value) {
   return !!value && !value.includes("/") && !value.includes("\\");
 }
 
-// src/utils/CharsetSourceResolver.ts
+// ../HoneyDesigner/src/utils/CharsetSourceResolver.ts
 var CharsetSourceResolver = class {
   /**
    * 规范化 CodePage 名称（"936" -> "CP936"，"cp936" -> "CP936"）
@@ -60243,7 +60243,7 @@ var CharsetSourceResolver = class {
   }
 };
 
-// src/project-i18n/autoCharset.ts
+// ../HoneyDesigner/src/project-i18n/autoCharset.ts
 function addTextCharacters(text, charSet) {
   for (const char of Array.from(text)) {
     charSet.add(char);
@@ -60301,7 +60301,7 @@ function summarizeI18nAutoCharsetForKeys(catalog, keys) {
   };
 }
 
-// src/simulation/BuildCore.ts
+// ../HoneyDesigner/src/simulation/BuildCore.ts
 var ROMFS_CLEANUP_PATTERNS = [
   "*.cst",
   // 字体转换工具生成的字符集文件，仅供客户后续复用
@@ -60462,6 +60462,11 @@ var BuildCore = class _BuildCore {
     if (fs54.existsSync(mainSource) && !fs54.existsSync(mainDest)) {
       fs54.copyFileSync(mainSource, mainDest);
       this.logger.log(l10n.t("main.c copied"));
+    }
+    const inspectSource = path48.join(this.libSimPath, "inspect", "hd_inspect.c");
+    const inspectDest = path48.join(this.buildDir, "hd_inspect.c");
+    if (fs54.existsSync(inspectSource)) {
+      fs54.copyFileSync(inspectSource, inspectDest);
     }
     const sconscriptPath = path48.join(this.buildDir, "SConscript");
     if (!fs54.existsSync(sconscriptPath)) {
@@ -62916,7 +62921,7 @@ Return('objs')
   }
 };
 
-// src/services/CompilerDiagnostics.ts
+// ../HoneyDesigner/src/services/CompilerDiagnostics.ts
 var LOCATED = /^(?<file>.+?):(?<line>\d+)(?::(?<column>\d+))?:\s*(?<severity>fatal error|error|warning|note):\s*(?<message>.+)$/i;
 var LINKER_UNDEFINED = /undefined reference to\s+['`]?(?<symbol>[^'`]+)['`]?\s*$/i;
 var LINKER_MULTIPLE = /multiple definition of\s+['`]?(?<symbol>[^'`]+)['`]?\s*$/i;
@@ -63006,7 +63011,7 @@ function summarizeDiagnostics(diagnostics) {
   return { errors, warnings };
 }
 
-// scripts/generate-project.ts
+// ../HoneyDesigner/scripts/generate-project.ts
 var jsonMode = false;
 var realStdoutWrite;
 function enterJsonMode() {

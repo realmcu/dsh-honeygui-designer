@@ -51,6 +51,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_DIST = path.resolve(HERE, '..', 'web');
 /** 设计模式左栏的方案面板（纯 HTML，随插件分发） */
 const VARIANTS_PANEL = path.join(HERE, 'variants-panel.html');
+const SIM_PANEL = path.join(HERE, 'sim-panel.html');
 const DEFAULT_PORT = Number(process.env.PORT || 39300);
 
 /** 与浏览器版 projectStore 保持一致：这些目录不读入内存 */
@@ -159,6 +160,11 @@ const state = {
    * 面板 iframe 是跨源的，浏览器的 showDirectoryPicker 在那里被禁止，所以必须由宿主代选。
    */
   pickDirectory: undefined,
+  /**
+   * 宿主注入的仿真检查能力（转发到仿真进程内的 hd_inspect 服务、读仿真日志），由 index.js 提供：
+   * `{ request(ws, method, path, payload), running(ws), log(ws, sinceLine) }`。仿真视图 /sim-panel 用它。
+   */
+  simInspect: undefined,
 };
 
 function json(res, status, body) {
@@ -776,7 +782,7 @@ function createHandler() {
         const body = JSON.parse((await readBody(req)) || '{}');
         const result = deleteVariant(ws, String(body.id || ''));
         if (!result.ok) {
-          return fail(res, 404, result.code, result.message);
+          return fail(res, result.code === 'VARIANT_NOT_FOUND' ? 404 : 409, result.code, result.message);
         }
         return json(res, 200, result);
       }
@@ -793,6 +799,48 @@ function createHandler() {
         return json(res, 200, result);
       }
 
+      // 仿真视图（/sim-panel）：转发到仿真进程内的检查服务。同源页面调用，不开 CORS。
+      if (url.pathname.startsWith('/api/sim/')) {
+        if (!state.simInspect) {
+          return fail(res, 501, 'NO_SIMULATOR', 'this host does not provide simulator inspection');
+        }
+        const action = url.pathname.slice('/api/sim/'.length);
+        if (action === 'log' && req.method === 'GET') {
+          const since = Number(url.searchParams.get('since') || 0);
+          return json(res, 200, { ok: true, ...state.simInspect.log(ws, Number.isFinite(since) ? since : 0) });
+        }
+        if (!state.simInspect.running(ws)) {
+          return fail(res, 409, 'SIM_NOT_RUNNING', 'the simulator is not running');
+        }
+        const routes = {
+          'state:GET': '/state',
+          'frame:GET': '/screenshot',
+          'tap:POST': '/tap',
+          'drag:POST': '/drag',
+          'health:GET': '/health',
+        };
+        const target = routes[`${action}:${req.method}`];
+        if (!target) return fail(res, 404, 'UNKNOWN_ENDPOINT', url.pathname);
+        const query = new URLSearchParams();
+        for (const key of ['id', 'depth', 'visibleOnly', 'rect']) {
+          const value = url.searchParams.get(key);
+          if (value !== null && value !== '') query.set(key, value);
+        }
+        const payload = req.method === 'POST' ? JSON.parse((await readBody(req)) || '{}') : undefined;
+        let upstream;
+        try {
+          upstream = await state.simInspect.request(ws, req.method, `${target}${query.toString() ? `?${query}` : ''}`, payload);
+        } catch (error) {
+          return fail(res, 502, 'SIM_UNREACHABLE', error instanceof Error ? error.message : String(error));
+        }
+        const contentType = String(upstream.headers['content-type'] || 'application/json');
+        const headers = { 'Content-Type': contentType, 'Cache-Control': 'no-store', 'Content-Length': upstream.body.length };
+        if (upstream.headers['x-width']) headers['X-Width'] = String(upstream.headers['x-width']);
+        if (upstream.headers['x-height']) headers['X-Height'] = String(upstream.headers['x-height']);
+        res.writeHead(upstream.status || 502, headers);
+        return res.end(upstream.body);
+      }
+
       // 面板点「停止」：关掉仿真窗口（gui.exe）；还在编译时编完也不再启动
       if (url.pathname === '/api/simulate/stop' && req.method === 'POST') {
         if (!state.simulation || typeof state.simulation.stop !== 'function') {
@@ -806,7 +854,7 @@ function createHandler() {
         if (!state.simulation || typeof state.simulation.launch !== 'function') {
           return fail(res, 501, 'NO_SIMULATOR', 'this host does not provide compilation');
         }
-        const launched = state.simulation.launch(ws);
+        const launched = await state.simulation.launch(ws);
         return json(res, 200, launched);
       }
 
@@ -857,6 +905,12 @@ function createHandler() {
         if (req.method === 'HEAD') return res.end();
         return fs.createReadStream(VARIANTS_PANEL).pipe(res);
       }
+      // 仿真视图：右侧栏「仿真」tab 加载它，画面 / 点击 / 日志 / 控件树都走 /api/sim/*
+      if (url.pathname === '/sim-panel') {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+        if (req.method === 'HEAD') return res.end();
+        return fs.createReadStream(SIM_PANEL).pipe(res);
+      }
       return serveStatic(req, res, url.pathname);
     } catch (error) {
       console.error(`[api] ${url.pathname}:`, error);
@@ -888,6 +942,9 @@ export function startDesignerServer(options = {}) {
   }
   if (typeof options.convertResources === 'function') {
     state.convertResources = options.convertResources;
+  }
+  if (options.simInspect && typeof options.simInspect.request === 'function') {
+    state.simInspect = options.simInspect;
   }
   const server = http.createServer(createHandler());
   return (async () => {
