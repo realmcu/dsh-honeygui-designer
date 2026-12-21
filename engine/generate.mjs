@@ -62677,10 +62677,11 @@ Return('objs')
       if (i18nKeyMatch) {
         config.i18nKey = this.unescapeXml(i18nKeyMatch[1]).trim();
       }
-      const charSetsMatch = tagContent.match(/characterSets\s*=\s*["']([^"']+)["']/);
+      const charSetsMatch = tagContent.match(/characterSets\s*=\s*(?:"([^"]*)"|'([^']*)')/);
       if (charSetsMatch) {
         try {
-          const charSets = JSON.parse(charSetsMatch[1].replace(/&quot;/g, '"'));
+          const charSetsRaw = (charSetsMatch[1] ?? charSetsMatch[2] ?? "").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, "&");
+          const charSets = JSON.parse(charSetsRaw);
           if (Array.isArray(charSets)) {
             config.characterSets = charSets;
           }

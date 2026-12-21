@@ -155,6 +155,11 @@ const state = {
    */
   convertResources: undefined,
   /**
+   * 宿主注入的清理能力（删 build/ 与生成的 C 文件，保留用户代码），由 index.js 提供：
+   * `(ws, { deep }) => { ok, removed?, error? }`。没有它时端点返回 501。
+   */
+  cleanProject: undefined,
+  /**
    * 宿主注入的目录选择能力（弹系统原生对话框，拿真实路径），由 index.js 提供：
    * `pick(options) => Promise<{ ok, path?, error? }>`。
    * 面板 iframe 是跨源的，浏览器的 showDirectoryPicker 在那里被禁止，所以必须由宿主代选。
@@ -410,7 +415,9 @@ function watchWorkspace(root) {
         if (!filename) return;
         const relative = String(filename).replace(/\\/g, '/');
         if (relative.split('/').some(segment => SKIPPED_DIRECTORIES.has(segment))) return;
-        if (!/\.(hml|json|txt|md|csv|xml)$/i.test(relative)) return;
+        // 界面文件之外，图片 / 字体等二进制资源也要推送：设计器打开后由 AI 新增或替换的资源
+        // 要经 SSE 进到页面的内存文件系统，否则快速预览转换时会报「Font file does not exist」
+        if (!/\.(hml|json|txt|md|csv|xml|png|jpe?g|bmp|gif|webp|svg|ttf|otf|woff2?|bin|mp4|avi|mov|webm|mkv|glb|gltf|obj)$/i.test(relative)) return;
         notify(relative);
       });
       // 必须挂 error：采用方案会整体删掉再重建 ui/ 等目录，Windows 上监听可能因此报错，
@@ -718,6 +725,16 @@ function createHandler() {
         return json(res, converted && converted.ok ? 200 : 500, converted);
       }
 
+      // 面板工具栏的「清理」：普通清理 / 深度清理（同 VS Code 扩展的 Clean / Deep Clean）
+      if (url.pathname === '/api/clean' && req.method === 'POST') {
+        if (typeof state.cleanProject !== 'function') {
+          return fail(res, 501, 'NO_CLEANER', 'this host does not provide cleaning');
+        }
+        const body = JSON.parse((await readBody(req)) || '{}');
+        const cleaned = await state.cleanProject(ws, { deep: body.deep === true });
+        return json(res, cleaned && cleaned.ok ? 200 : 500, cleaned);
+      }
+
       // 方案（variants）：工程快照的保存、列表、采用、删除。快照存在 <ws>/.honeygui/variants 下
       if (url.pathname === '/api/variants' && req.method === 'GET') {
         // 以前留下的同名同内容重复方案（例如多个「原版」），每个工程第一次列出时合并一次
@@ -942,6 +959,9 @@ export function startDesignerServer(options = {}) {
   }
   if (typeof options.convertResources === 'function') {
     state.convertResources = options.convertResources;
+  }
+  if (typeof options.cleanProject === 'function') {
+    state.cleanProject = options.cleanProject;
   }
   if (options.simInspect && typeof options.simInspect.request === 'function') {
     state.simInspect = options.simInspect;

@@ -143,6 +143,8 @@ export function apply(ctx, config = {}) {
       convertResources,
       // 面板里「打开本地文件夹」走宿主原生对话框（跨源 iframe 用不了浏览器 API）
       pickDirectory: pickProjectDirectory,
+      // 清理生成物（普通清理 / 深度清理）：删磁盘上的 build/ 与生成物，保留用户代码
+      cleanProject,
       // 仿真视图（/sim-panel）：转发到仿真进程内的检查服务，读日志
       simInspect: {
         request: (dir, method, urlPath, payload) => simRequest(dir, method, urlPath, payload),
@@ -425,6 +427,54 @@ export function apply(ctx, config = {}) {
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : String(error) };
     }
+  }
+
+  /**
+   * 清理工程的生成物：普通清理删 build/ 和 src/ui；深度清理再删 src 下其余生成物，
+   * 保留 src/user、src/callbacks 和入口文件（与 VS Code 版 SimulationRunner.clean 同规则）。
+   * 清理前先停掉这个工程的仿真窗口，避免 Windows 上 gui.exe 占着 build/ 删不掉。
+   */
+  async function cleanProject(dir, options = {}) {
+    if (!isProject(dir)) {
+      return { ok: false, error: `${dir} 下没有 project.json，不是 HoneyGUI 工程目录` };
+    }
+    const deep = options.deep === true;
+    stopSimulation(dir);
+    const removed = [];
+    const errors = [];
+    const remove = (target, label) => {
+      if (!fs.existsSync(target)) return;
+      try {
+        fs.rmSync(target, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+        removed.push(label);
+      } catch (error) {
+        errors.push(`${label}: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    };
+    remove(path.join(dir, 'build'), 'build');
+    const srcDir = path.join(dir, 'src');
+    if (deep) {
+      let entryFile = 'HoneyGUIEntry.c';
+      try {
+        const config = JSON.parse(fs.readFileSync(path.join(dir, 'project.json'), 'utf8'));
+        if (config && typeof config.name === 'string' && config.name) entryFile = `${config.name}Entry.c`;
+      } catch {
+        // 用默认入口文件名
+      }
+      const preserve = new Set(['user', 'callbacks', entryFile]);
+      if (fs.existsSync(srcDir)) {
+        for (const name of fs.readdirSync(srcDir)) {
+          if (preserve.has(name)) continue;
+          remove(path.join(srcDir, name), `src/${name}`);
+        }
+      }
+    } else {
+      remove(path.join(srcDir, 'ui'), 'src/ui');
+    }
+    if (errors.length > 0) {
+      return { ok: false, error: `部分文件删除失败：${errors.join('；')}`, removed };
+    }
+    return { ok: true, removed };
   }
 
   /** 正在转换资源的工程目录：同一工程同时只跑一次，重复点击直接拒绝 */
