@@ -30454,7 +30454,7 @@ function collectEntrancePieces(view, lookup, rules = {}) {
   const result = [];
   for (const id of view.children ?? []) {
     const child = lookup(id);
-    if (!child || child.visible === false || rules.skip?.(child)) {
+    if (!child || rules.skip?.(child)) {
       continue;
     }
     const x = num(child.position.x);
@@ -30490,7 +30490,10 @@ function collectEntrancePieces(view, lookup, rules = {}) {
         continue;
       }
     }
-    result.push({ piece: { id: child.id, x, y, width, height }, component: child });
+    result.push({
+      piece: { id: child.id, x, y, width, height, hidden: child.visible === false },
+      component: child
+    });
   }
   return result;
 }
@@ -30499,14 +30502,21 @@ function contains(outer, inner) {
 }
 function groupEntrancePieces(pieces, direction) {
   const area = (p) => p.width * p.height;
+  const order = new Map(pieces.map((p, i) => [p.id, i]));
   const ownerOf = /* @__PURE__ */ new Map();
+  const visible = pieces.filter((piece) => !piece.hidden);
   for (const piece of pieces) {
     let owner;
-    for (const other of pieces) {
-      if (other === piece || area(other) <= area(piece) || !contains(other, piece)) {
+    for (const other of visible) {
+      if (other === piece || !contains(other, piece)) {
         continue;
       }
-      if (!owner || area(other) < area(owner)) {
+      const outer = area(other);
+      const inner = area(piece);
+      if (outer < inner || outer === inner && (order.get(other.id) ?? 0) >= (order.get(piece.id) ?? 0)) {
+        continue;
+      }
+      if (!owner || outer < area(owner)) {
         owner = other;
       }
     }
@@ -30525,6 +30535,9 @@ function groupEntrancePieces(pieces, direction) {
   };
   const groups = /* @__PURE__ */ new Map();
   for (const piece of pieces) {
+    if (piece.hidden && !ownerOf.has(piece.id)) {
+      continue;
+    }
     const root = rootOf(piece.id);
     if (!groups.has(root)) {
       groups.set(root, []);
@@ -30703,7 +30716,7 @@ function computeViewEntrance(view, componentMap, rules = {}) {
   );
   const groupOf = /* @__PURE__ */ new Map();
   plan.groups.forEach((g, index) => g.ids.forEach((id) => groupOf.set(id, index)));
-  const members = collected.map(({ piece, component, list }) => {
+  const members = collected.filter(({ component }) => groupOf.has(component.id)).map(({ piece, component, list }) => {
     const group = groupOf.get(component.id) ?? 0;
     const g = plan.groups[group];
     return {
