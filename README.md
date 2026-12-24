@@ -260,7 +260,7 @@ DSH 重启后同一会话的设计器回到原来的工程和文件。面板里�
 - 面板不下载浏览器内 WASM 编译器（`sim/clang`、`binaryen`）：DSH 里直接用本机 scons/gcc。
 - 回写白名单：`ui/`、`i18n/`、`assets/`、`src/`、`project.json`、`styles.json`、`CMakeLists.txt`。
 - 服务只监听 `127.0.0.1`，端口被占用时顺延；改 `port` 后重载插件。
-- 需要 DSH `^0.2.2-rc.2`（`package.json` 的 `engines.dsh`；索引里同样声明，安装前会判兼容）。
+- 需要 DSH `>=0.2.2-rc.2`（0.2.2 起的版本，含预发布版，不设上限；`package.json` 的 `engines.dsh`，索引里同样声明，安装前会判兼容）。
 
 工程文件 API（`/api/project`、`/api/file`、`/api/files`、`/api/events`）的回写规则见主仓的
 [开发指南](https://github.com/realmcu/HoneyDesigner/blob/master/docs/开发指南.md)「浏览器版 / 远端工程与面板模式」；
