@@ -31,6 +31,14 @@ npm 包名 `dsh-honeygui-designer`，走 DSH 插件市场索引分发（git 来�
    `https://realmcu.github.io/dsh-honeygui-designer/market/index.json`
 3. 列表里点 **HoneyDesigner** → 安装 → 按提示重启 DSH
 
+**命令行安装（Git 源码）**：
+
+```sh
+dsh plugin --profile web add github:realmcu/dsh-honeygui-designer
+```
+
+桌面端把 `--profile web` 换成 `--profile desktop`。
+
 **从本地目录装**（改插件代码时用）：
 
 - DSH 的 **插件** 页 → **添加插件** → 选本仓库根目录，或让 DSH 用
@@ -268,3 +276,7 @@ DSH 重启后同一会话的设计器回到原来的工程和文件。面板里�
 `/api/browse`（面板里选文件夹）、`/api/create-project`（面板里新建工程）、`/api/convert`（转换资源）、
 `/api/check-projects`（最近工程去掉已删除的）、`/api/variants*`（方案）与 `/api/sim/*`（仿真视图：
 `health`、`state`、`frame`、`tap`、`drag`、`log`，转发到仿真检查服务）。
+
+## 收录声明
+
+本项目授权 [DSH Plugin](https://dsh-plugin.org/) 收录本仓库，并在该站展示插件信息。
