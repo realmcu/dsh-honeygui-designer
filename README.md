@@ -5,7 +5,7 @@
 另外注册四个工具：不开面板也能校验、生成 C（含资源转换与 romfs）、调用本机编译器编译，
 以及读面板里的实时选区。
 
-npm 包名 `dsh-honeygui-designer`，走 DSH 插件市场索引分发（git 来源，不经过 npm，见「发布」）。
+npm 包名 `dsh-honeygui-designer`，同时发布到 npm 与 DSH 插件市场索引；npm 上有的版本优先列出，索引保留 git 来源兜底（见「发布」）。
 设计器、HML 解析、代码生成与仿真工具链的源码在 [HoneyDesigner](https://github.com/realmcu/HoneyDesigner)
 主仓；本仓库只包含 DSH 适配层和分发用产物。
 
@@ -91,8 +91,8 @@ npm run build -- --skip-web --with-toolchain
 
 ## 发布（维护者）
 
-分发目前走 **git 来源**（npm 账号注册不上，暂时发不了 npm 包）：`web/`、`engine/`、`lib/`
-是构建产物，随版本提交进 master；Pages 上的 `/market/index.json` 由
+分发以 **npm 包** `dsh-honeygui-designer` 为主，索引同时保留 **git 来源**兜底：`web/`、`engine/`、`lib/`
+是构建产物，仍随版本提交进 master；Pages 上的 `/market/index.json` 由
 `.github/workflows/market.yml` 用 `--source auto` 生成——npm 上有该版本就列 npm
 （用户装得快），没有就补一个 git 条目 pin 到 master 的 commit，用户从本仓库根目录装插件。
 
@@ -115,11 +115,11 @@ version 一致 → 确认产物目录都在 master 里 → 创建 GitHub Release
 附 `npm pack` 打好的 tarball）→ 触发 `.github/workflows/market.yml` 重新生成并部署索引。
 `market.yml` 在 master 的产物或索引脚本发生变化时也会自动重新部署。
 Release 也可以手动补建：Releases → Draft a new release，选已有的 tag 即可（工作流会更新已存在的 Release）。
+这个工作流本身**不执行 `npm publish`**：npm 包需在账号可用后手动执行 `npm publish --access public`，
+或在配好 npm trusted publishing 后给工作流加一步。
 
-一旦有 npm 账号可用：在本仓库根目录执行 `npm publish --access public`（需要 `NPM_TOKEN` 或
-trusted publishing），再把 version 提交上去触发部署，索引会自动改列 npm 版本；没发到 npm 的
-版本仍由 git 条目兜底。切回纯 npm 时把 `market.yml` 的 `--source auto` 改成 `--source npm`、
-产物不再入库即可。
+npm 发布成功后，索引会自动改列 npm 版本；没发到 npm 的版本仍由 git 条目兜底。切回纯 npm 时
+把 `market.yml` 的 `--source auto` 改成 `--source npm`、产物不再入库即可。
 
 注意：
 

@@ -47,6 +47,8 @@ async function panelFor(ws) {
   const dom = new jsdom.JSDOM(PANEL, { url: `${base}/variants-panel?ws=${encodeURIComponent(ws)}`, runScripts: 'outside-only' });
   const w = dom.window;
   w.fetch = (url, init) => fetch(new URL(url, base), init);
+  // Node 的 fetch 只认本 realm 的 AbortSignal；面板脚本用 window 里的会直接被拒
+  w.AbortController = AbortController;
   w.setInterval = () => 0;
   const script = PANEL.match(/<script>([\s\S]*?)<\/script>/)[1]
     .replace(/\}\)\(\);\s*$/, 'window.__panel = { loadProjectInfo, buildPrompt, load, roundVariants, writeRound }; })();');
