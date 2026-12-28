@@ -1,7 +1,8 @@
 name: Publish DSH plugin
 
-# 发布 `dsh-honeygui-designer`：打 `vMAJOR.MINOR.PATCH` tag 触发。
+# 发布 `dsh-honeygui-designer`：打 `vMAJOR.MINOR.PATCH` tag 触发（本地 `npm run release` 一步完成）。
 # 这个工作流校验 tag 与 master 上 package.json 的 version 一致，确认产物已入库，
+# 自动创建 GitHub Release（附 npm pack 打好的 tarball），
 # 然后触发 Deploy Plugin Market Index 重新生成 /market/index.json（pin 到 master 最新 commit）。
 on:
   push:
@@ -19,7 +20,7 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: read
+  contents: write # 创建 GitHub Release 并上传 tarball
   actions: write # 发布完成后触发 Deploy Plugin Market Index 刷新索引
 
 jobs:
@@ -83,6 +84,43 @@ jobs:
             fi
           done
           exit $missing
+
+      # GitHub Release：市场目录 CI 从这里读版本号，dshmarket 也会优先用 Release 里的 tarball 安装
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          npm pack --pack-destination release-assets >/dev/null
+          asset=$(ls release-assets/*.tgz | head -n 1)
+
+          previous=$(git describe --tags --abbrev=0 "${RELEASE_TAG}^" 2>/dev/null || true)
+          if [ -n "$previous" ]; then
+            changes=$(git log --pretty=format:'- %s' "${previous}..master")
+          else
+            changes=$(git log --pretty=format:'- %s' master)
+          fi
+
+          notes=$(mktemp)
+          {
+            echo "HoneyDesigner ${VERSION} for DeepSeek Harness."
+            echo
+            echo "### Changes"
+            if [ -n "$changes" ]; then echo "$changes"; else echo "- Release ${VERSION}"; fi
+            echo
+            echo "### Install"
+            echo "Add the plugin market index in DSH: Plugins → Discover → index sources →"
+            echo "https://realmcu.github.io/dsh-honeygui-designer/market/index.json"
+          } > "$notes"
+
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" "$asset" --clobber
+            gh release edit "$RELEASE_TAG" --title "HoneyDesigner ${VERSION}" --notes-file "$notes"
+          else
+            gh release create "$RELEASE_TAG" "$asset" --verify-tag --title "HoneyDesigner ${VERSION}" --notes-file "$notes"
+          fi
 
       - name: Refresh market index on GitHub Pages
         env:

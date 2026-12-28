@@ -6,3 +6,7 @@ dist/
 # 操作系统文件
 .DS_Store
 Thumbs.db
+
+# Python 字节码缓存（scons 工具运行时生成，文件会随本机 Python 变化，不入库）
+__pycache__/
+*.pyc

@@ -96,27 +96,25 @@ npm run build -- --skip-web --with-toolchain
 `.github/workflows/market.yml` 用 `--source auto` 生成——npm 上有该版本就列 npm
 （用户装得快），没有就补一个 git 条目 pin 到 master 的 commit，用户从本仓库根目录装插件。
 
-发一次版本：
+发一次版本（在 master 上、改动都已提交之后）：
 
 ```cmd
 npm run build
-npm run check:sync
-:: 1. 改 package.json 的 version（例如 0.1.0 → 0.1.1）
-:: 2. 提交产物、designer-build.json 与版本
-git add -A
-git commit -m "chore: release 0.1.1"
-:: 3. 打 tag、推上去
-git tag v0.1.1
-git push origin master
-git push origin v0.1.1
+npm run release -- patch        :: 0.1.1 → 0.1.2；也可以 minor / major / 指定版本号（如 0.2.0-rc.1）
 ```
+
+`npm run release`（`scripts/release.mjs`）依次：跑 `npm run check:sync` 校验产物 → 改
+`package.json` 的 version → 提交 `chore: release <版本>` → 打 tag `v<版本>` → 推送 master 和 tag。
+加 `--no-push` 可以只提交和打 tag、先不推。
 
 `npm run check:sync` 必须在同步过主仓最新构建的机器上通过（同级的 HoneyDesigner 主仓存在），
 否则会报出 `web/` 与主仓构建不一致或提交未对齐，避免把旧设计器产物发给用户。
 
-`.github/workflows/publish.yml` 会：校验 tag 与 master 上 `package.json` 的 version 一致
-→ 确认产物目录都在 master 里 → 触发 `.github/workflows/market.yml` 重新生成并部署索引。
+`.github/workflows/publish.yml` 在 tag 推送后自动：校验 tag 与 master 上 `package.json` 的
+version 一致 → 确认产物目录都在 master 里 → 创建 GitHub Release（标题 `HoneyDesigner <版本>`，
+附 `npm pack` 打好的 tarball）→ 触发 `.github/workflows/market.yml` 重新生成并部署索引。
 `market.yml` 在 master 的产物或索引脚本发生变化时也会自动重新部署。
+Release 也可以手动补建：Releases → Draft a new release，选已有的 tag 即可（工作流会更新已存在的 Release）。
 
 一旦有 npm 账号可用：在本仓库根目录执行 `npm publish --access public`（需要 `NPM_TOKEN` 或
 trusted publishing），再把 version 提交上去触发部署，索引会自动改列 npm 版本；没发到 npm 的

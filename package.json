@@ -49,6 +49,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "test": "node --test tests",
+    "release": "node scripts/release.mjs",
     "market:index": "node scripts/market-index.mjs",
     "check:sync": "node scripts/check-sync.mjs",
     "prepublishOnly": "node scripts/check-sync.mjs"
