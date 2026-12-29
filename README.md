@@ -5,7 +5,7 @@
 另外注册四个工具：不开面板也能校验、生成 C（含资源转换与 romfs）、调用本机编译器编译，
 以及读面板里的实时选区。
 
-npm 包名 `dsh-honeygui-designer`，同时发布到 npm 与 DSH 插件市场索引；npm 上有的版本优先列出，索引保留 git 来源兜底（见「发布」）。
+npm 包名 `dsh-honeygui-designer`。DSH 插件市场索引优先列已发布的 npm 版本，没有时保留 git 来源兜底（见「发布」）。
 设计器、HML 解析、代码生成与仿真工具链的源码在 [HoneyDesigner](https://github.com/realmcu/HoneyDesigner)
 主仓；本仓库只包含 DSH 适配层和分发用产物。
 
@@ -91,7 +91,7 @@ npm run build -- --skip-web --with-toolchain
 
 ## 发布（维护者）
 
-分发以 **npm 包** `dsh-honeygui-designer` 为主，索引同时保留 **git 来源**兜底：`web/`、`engine/`、`lib/`
+分发优先用 **npm 包** `dsh-honeygui-designer`，索引同时保留 **git 来源**兜底：`web/`、`engine/`、`lib/`
 是构建产物，仍随版本提交进 master；Pages 上的 `/market/index.json` 由
 `.github/workflows/market.yml` 用 `--source auto` 生成——npm 上有该版本就列 npm
 （用户装得快），没有就补一个 git 条目 pin 到 master 的 commit，用户从本仓库根目录装插件。
