@@ -93,6 +93,7 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           set -euo pipefail
+          mkdir -p release-assets
           npm pack --pack-destination release-assets >/dev/null
           asset=$(ls release-assets/*.tgz | head -n 1)
 
