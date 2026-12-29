@@ -7,6 +7,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { startDesignerServer } from '../server/server.mjs';
 
+let authToken;
+
 function makeProject() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hg-sim-panel-'));
   fs.writeFileSync(path.join(dir, 'project.json'), JSON.stringify({ name: 'demo', resolution: '4X2' }));
@@ -46,7 +48,10 @@ function request(base, method, urlPath, body) {
     const data = body === undefined ? null : Buffer.from(JSON.stringify(body));
     const req = http.request(url, {
       method,
-      headers: data ? { 'Content-Type': 'application/json', 'Content-Length': data.length } : {},
+      headers: {
+        authorization: `Bearer ${authToken}`,
+        ...(data ? { 'Content-Type': 'application/json', 'Content-Length': data.length } : {}),
+      },
     }, res => {
       const chunks = [];
       res.on('data', chunk => chunks.push(chunk));
@@ -84,6 +89,7 @@ test('/api/sim/* 转发到仿真检查服务，/sim-panel 返回页面', async (
     },
   });
   const ws = `ws=${encodeURIComponent(project)}`;
+  authToken = started.authToken;
   try {
     const page = await request(started.url, 'GET', `/sim-panel?${ws}`);
     assert.equal(page.status, 200);
@@ -121,7 +127,11 @@ test('/api/sim/* 转发到仿真检查服务，/sim-panel 返回页面', async (
     // 跨站写请求照样被拦
     const crossSite = await new Promise((resolve, reject) => {
       const req = http.request(new URL(`/api/sim/tap?${ws}`, started.url), {
-        method: 'POST', headers: { 'Content-Type': 'text/plain', 'Sec-Fetch-Site': 'cross-site' },
+        method: 'POST', headers: {
+          authorization: `Bearer ${started.authToken}`,
+          'Content-Type': 'text/plain',
+          'Sec-Fetch-Site': 'cross-site',
+        },
       }, res => { res.resume(); res.on('end', () => resolve(res.statusCode)); });
       req.on('error', reject);
       req.end('{}');

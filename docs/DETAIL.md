@@ -15,7 +15,10 @@
 ## 前置
 
 - 插件启动一个只监听 `127.0.0.1` 的本机服务（默认端口 39300），提供设计器静态站点
-  和工程文件 API。
+  和工程文件 API。每次启动生成随机访问令牌；已登录 DSH 的 `/plugins/honeygui/url`
+  （`auth: 'required'`）才会下发带令牌的 iframe 地址，首次响应同时设置
+  HttpOnly、SameSite=Strict 的 Cookie。所有页面、文件 API、SSE 和方案/仿真面板没有
+  令牌或 Cookie 都返回 401。
 - 设计器静态站点随包分发（包内 `web/`）；本地开发时可以用配置 `distDir` 或环境变量
   `HONEYGUI_DIST` 指向 HoneyDesigner 主仓的 `dist/web`（先执行 `npm run build:web`）。
 - 包内的 `web/` 不含浏览器内编译工具链（`sim/clang`、`sim/binaryen`，约 115MB），
@@ -94,7 +97,9 @@
 所以刚拖动还没保存的坐标也能读到，并且会带上 `ageMs` 提示快照的新鲜度。
 面板没打开、或打开后还没点选任何控件时返回 `available: false`。
 
-这四个工具的 `project` 参数都缺省用插件配置里的 `workspace`。`honeygui_codegen` 默认与 VS Code
+工具参数 `project` 只能落在 DSH 已注册的工作区、插件配置的 `workspace`，或本次设计服务
+实例里用户通过已认证设计器打开过的工程内；模型不能指定工作区之外的任意路径。不传时
+仍按上面的顺序解析默认工程。`honeygui_codegen` 默认与 VS Code
 扩展一致：生成代码后再转换 `assets/`、打包 romfs（`assets: false` 才是只生成代码）；
 `honeygui_build` 在此基础上再调本机编译器。
 
@@ -106,4 +111,8 @@
 - 面板不下载浏览器内 WASM 编译器（`sim/clang`、`binaryen`）：DSH 里直接用本机 scons/gcc，
   更快也更真实；纯静态网页版仍保留原来那条 WASM 路径。
 - 回写白名单为 `ui/`、`i18n/`、`assets/`、`src/`、`project.json`、`styles.json`、`CMakeLists.txt`。
+- 文件路径必须留在所选工程根目录内，包含 `..` 或经过符号链接 / Windows junction 的路径会被
+  拒绝；`/api/project` 的快照也不跟随符号链接。`/api/browse`、`/api/create-project`、
+  `/api/check-projects` 为了选父目录、新建工程和清理最近工程可以访问工程目录之外，但都要求
+  同一个 owner 访问令牌。
 - 端口被占用时自动顺延（默认 39300，最多往后试 10 个），页面地址始终取 `/plugins/honeygui/url` 返回的那个。

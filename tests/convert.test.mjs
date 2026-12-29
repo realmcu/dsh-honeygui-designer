@@ -40,10 +40,15 @@ after(async () => {
   fs.rmSync(root, { recursive: true, force: true });
 });
 
-const convert = ws => fetch(`${base}/api/convert?ws=${encodeURIComponent(ws)}`, { method: 'POST' });
+const convert = ws => fetch(`${base}/api/convert?ws=${encodeURIComponent(ws)}`, {
+  method: 'POST',
+  headers: { authorization: `Bearer ${server.authToken}` },
+});
 
 test('能力探测里报告可以转换资源', async () => {
-  const caps = await (await fetch(`${base}/api/capabilities`)).json();
+  const caps = await (await fetch(`${base}/api/capabilities`, {
+    headers: { authorization: `Bearer ${server.authToken}` },
+  })).json();
   assert.equal(caps.convert, true);
 });
 

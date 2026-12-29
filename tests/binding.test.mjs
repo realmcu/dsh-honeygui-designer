@@ -13,7 +13,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { resolveWorkspace } from '../index.js';
+import { isWithinAuthorizedWorkspace, resolveWorkspace } from '../index.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -175,6 +175,21 @@ test('按记住的位置拼设计器地址', () => {
   assert.equal(binding.designerUrlFor('not a url', { ws: 'E:\\a' }), 'not a url');
 });
 
+test('方案栏和仿真 iframe 继承 Host 下发的 hg_auth：有令牌才带，换了页面也带同一令牌', () => {
+  const base = 'http://127.0.0.1:39300/?embed=1&ws=E%3A%5Cdefault&hg_auth=secret-token';
+  for (const pathname of ['/variants-panel', '/sim-panel']) {
+    const url = new URL(binding.designerPanelUrl(pathname, base, 'E:\\proj\\A'));
+    assert.equal(url.pathname, pathname);
+    assert.equal(url.searchParams.get('ws'), 'E:\\proj\\A');
+    assert.equal(url.searchParams.get('hg_auth'), 'secret-token');
+  }
+  // 设计器 URL 也要保留 Host 给的令牌
+  const designer = new URL(binding.designerUrlFor(base, { ws: 'E:\\proj\\A' }));
+  assert.equal(designer.searchParams.get('hg_auth'), 'secret-token');
+  // 不含令牌的旧地址不会被凭空加参数
+  assert.equal(new URL(binding.designerPanelUrl('/variants-panel', 'http://127.0.0.1:39300/', 'E:\\a')).searchParams.get('hg_auth'), null);
+});
+
 test('预填文字带工程名和完整路径', () => {
   const prompt = binding.dedicatedPrompt('E:\\work\\Dashboard\\');
   // 工程名保留原始大小写，不被路径比较用的小写化影响
@@ -210,6 +225,32 @@ test('Host 解析工程目录：显式工程 → 会话所属工作区 → 配�
     assert.deepEqual(resolveWorkspace({ sessionId: 'in-plain', configured: second, workspaces }), { path: second, source: 'config' });
     assert.deepEqual(resolveWorkspace({ sessionId: 'unknown', workspaces }), { path: first, source: 'workspace' });
     assert.equal(resolveWorkspace({ workspaces: [{ path: plain, sessionIds: [] }] }), undefined);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('模型工具的 project 只允许 DSH 工作区、配置 workspace 或设计器打开过的工程', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'honeygui-binding-'));
+  try {
+    const makeProject = name => {
+      const dir = path.join(root, name);
+      fs.mkdirSync(path.join(dir, 'ui'), { recursive: true });
+      fs.writeFileSync(path.join(dir, 'project.json'), '{}');
+      return dir;
+    };
+    const configured = makeProject('configured');
+    const workspace = path.join(root, 'workspace');
+    const nested = makeProject(path.join('workspace', 'nested'));
+    const opened = makeProject('opened');
+    const outside = makeProject('outside');
+    const allowed = { configured, workspaces: [{ path: workspace }], opened: [opened] };
+
+    assert.equal(isWithinAuthorizedWorkspace(configured, allowed), true);
+    assert.equal(isWithinAuthorizedWorkspace(nested, allowed), true, '工作区内的子工程也属于已授权根');
+    assert.equal(isWithinAuthorizedWorkspace(opened, allowed), true, '用户在已认证设计器中打开过的工程');
+    assert.equal(isWithinAuthorizedWorkspace(outside, allowed), false, '模型自己编的工程路径');
+    assert.equal(isWithinAuthorizedWorkspace(path.join(opened, 'missing'), allowed), false);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

@@ -178,6 +178,23 @@ const binding = (() => {
   }
 
   /**
+   * 由 Host 给的已认证入口 URL 派生方案栏/仿真 iframe 地址。
+   * 它们和设计器是同一个本机服务，必须继承 serviceUrl 里的实例访问令牌；
+   * 不能依赖加载顺序（先打开的面板可能还没收到服务端设置的 Cookie）。
+   */
+  function designerPanelUrl(pathname, baseUrl, ws) {
+    try {
+      const url = new URL(pathname, baseUrl);
+      const token = new URL(baseUrl).searchParams.get('hg_auth');
+      if (token) url.searchParams.set('hg_auth', token);
+      if (ws) url.searchParams.set('ws', ws);
+      return url.toString();
+    } catch {
+      return baseUrl;
+    }
+  }
+
+  /**
    * 设计模式三栏宽度：左栏方案、中间设计器、右栏对话。
    * 偏好宽度不会被临时变窄的窗口改写，只在这里按可用宽度收紧；窗口太窄时改为单栏切换。
    * @param {number} width 窗口宽度
@@ -211,7 +228,7 @@ const binding = (() => {
 
   return {
     normalizePath, samePath, findWorkspace, pickDedicatedSession, projectOfSession, dedicatedPrompt,
-    readLocation, writeLocation, applyDesignerMessage, designerUrlFor,
+    readLocation, writeLocation, applyDesignerMessage, designerUrlFor, designerPanelUrl,
     designModeWidths, designModeResize, DESIGN_LEFT, DESIGN_RIGHT,
   };
 })();
@@ -323,13 +340,7 @@ window.__ModuleLoader__.load({
 
     /** 仿真视图页面地址：设计服务的 /sim-panel，按工程目录区分 */
     function simPanelUrl(baseUrl, ws) {
-      try {
-        const url = new URL('/sim-panel', baseUrl);
-        if (ws) url.searchParams.set('ws', ws);
-        return url.toString();
-      } catch {
-        return baseUrl;
-      }
+      return binding.designerPanelUrl('/sim-panel', baseUrl, ws);
     }
 
     /** 按需取 DSH 服务：某个服务缺席时关联功能退化成「只开设计器」，插件本身照常加载 */
@@ -1068,9 +1079,7 @@ html[data-platform='darwin'][data-fullscreen] [data-hg-design-header]{height:38p
         const projectName = project ? String(project).split(/[\\/]+/).filter(Boolean).pop() : '';
         const variantsSrc = serviceUrl && project ? (() => {
           try {
-            const url = new URL('/variants-panel', serviceUrl);
-            url.searchParams.set('ws', project);
-            return url.toString();
+            return binding.designerPanelUrl('/variants-panel', serviceUrl, project);
           } catch {
             return null;
           }

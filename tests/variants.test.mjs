@@ -338,7 +338,9 @@ test('切换方案前先关掉该工程的仿真窗口（设计器重载后停�
   const base = `http://127.0.0.1:${server.port}`;
   const ws = encodeURIComponent(dir);
   const post = (route, body) => fetch(`${base}${route}?ws=${ws}`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', authorization: `Bearer ${server.authToken}` },
+    body: JSON.stringify(body),
   });
   try {
     assert.equal((await post('/api/variants/compare/preview', { id: a.id })).status, 200);
@@ -369,20 +371,21 @@ test('服务端路由：保存、列表、缩略图用 HML、采用、删除；.
   const server = await startDesignerServer({ port: 0 });
   const base = `http://127.0.0.1:${server.port}`;
   const ws = encodeURIComponent(dir);
+  const authorization = { authorization: `Bearer ${server.authToken}` };
   try {
     const saved = await (await fetch(`${base}/api/variants?ws=${ws}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { ...authorization, 'Content-Type': 'application/json' },
       body: JSON.stringify({ name: 'From UI', note: 'n', source: 'manual' }),
     })).json();
     assert.equal(saved.ok, true);
     assert.equal(saved.variant.name, 'From UI');
 
-    const listed = await (await fetch(`${base}/api/variants?ws=${ws}`)).json();
+    const listed = await (await fetch(`${base}/api/variants?ws=${ws}`, { headers: authorization })).json();
     assert.equal(listed.variants.length, 1);
     assert.equal(listed.variants[0].id, saved.variant.id);
 
-    const hml = await (await fetch(`${base}/api/variants/hml?ws=${ws}&id=${saved.variant.id}`)).json();
+    const hml = await (await fetch(`${base}/api/variants/hml?ws=${ws}&id=${saved.variant.id}`, { headers: authorization })).json();
     assert.equal(hml.ok, true);
     assert.match(hml.content, /MainView/);
 
@@ -390,7 +393,7 @@ test('服务端路由：保存、列表、缩略图用 HML、采用、删除；.
     fs.writeFileSync(path.join(dir, 'ui', 'main.hml'), 'changed');
     const applied = await (await fetch(`${base}/api/variants/apply?ws=${ws}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { ...authorization, 'Content-Type': 'application/json' },
       body: JSON.stringify({ id: saved.variant.id }),
     })).json();
     assert.equal(applied.ok, true);
@@ -399,18 +402,18 @@ test('服务端路由：保存、列表、缩略图用 HML、采用、删除；.
 
     const missing = await fetch(`${base}/api/variants/apply?ws=${ws}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { ...authorization, 'Content-Type': 'application/json' },
       body: JSON.stringify({ id: '../outside' }),
     });
     assert.equal(missing.status, 404);
 
     // 工程快照不包含方案存放目录
-    const project = await (await fetch(`${base}/api/project?ws=${ws}`)).json();
+    const project = await (await fetch(`${base}/api/project?ws=${ws}`, { headers: authorization })).json();
     assert.ok(!project.files.some(file => file.path.startsWith('.honeygui')));
 
     const deleted = await (await fetch(`${base}/api/variants/delete?ws=${ws}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { ...authorization, 'Content-Type': 'application/json' },
       body: JSON.stringify({ id: saved.variant.id }),
     })).json();
     assert.equal(deleted.ok, true);

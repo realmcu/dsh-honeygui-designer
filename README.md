@@ -161,7 +161,9 @@ node scripts/market-index.mjs --out dist/market/index.json                      
 - **侧栏脚部图标**：对话随时点，右侧打开设计器（docked，对话不消失）。面板窄时只留画布；
   用对话头部的展开按钮放大，设计器会恢复完整三栏。
 - **插件页「打开设计器」**：从插件详情页进入。
-- **只开设计器**：直接访问 `http://127.0.0.1:39300/?embed=1&ws=<工程目录>`，不经过 DSH。
+- **只开设计器（命令行）**：运行 `node server/server.mjs --workspace <工程目录>`，打开终端打印的
+  `open: http://127.0.0.1:<port>/?...&hg_auth=...` 地址。地址里的令牌只在本次服务启动有效，
+  不要发给别人；直接访问不带令牌的 `http://127.0.0.1:39300/` 会返回 401。
 
 ### 每个会话一个设计器
 
@@ -242,6 +244,11 @@ DSH 重启后同一会话的设计器回到原来的工程和文件。面板里�
 | `honeygui_sim_screenshot` | 截整屏 / 某个控件 / 某个矩形，存成 `.honeygui/sim/shot-*.png` |
 | `honeygui_sim_log` | 读仿真输出（引擎日志、断言、工程里的打印），可按关键字过滤 |
 
+模型能传的 `project` 只允许落在以下位置：DSH 已注册的工作区、插件配置的 `workspace`，或本次
+设计服务实例里用户通过已认证设计器实际打开过的工程（三者都是用户授权过的本地目录）。不在这些
+边界内的路径会被拒绝；不传 `project` 时仍按上面的顺序解析默认工程。这个参数边界约束的是 agent
+工具，不是操作系统沙箱：已授权的工程内仍会调用本机引擎、编译器和仿真程序。
+
 `project` 参数缺省用解析到的工程目录。`honeygui_build` 用包里自带的 `lib/sim`
 （`win32_sim` 脚手架 + 头文件 + 预编译库）加本机编译器，走的是和 VS Code 扩展
 「仿真」前完全相同的构建链路；LVGL 工程仍走 `lvgl-pc` 的 CMake 工程，不在其中。
@@ -258,6 +265,28 @@ DSH 重启后同一会话的设计器回到原来的工程和文件。面板里�
 仿真画面（约 4 帧/秒刷新），在画面上单击 = 点击、按住拖动 = 滑动，与 AI 走同一条注入路径；
 下方可切换仿真日志和运行时控件树（悬停节点会在画面上框出它）。桌面上的 SDL 窗口照常存在。
 
+## 访问控制与文件边界
+
+- **DSH 宿主只给 owner**：`/plugins/honeygui/url` 和 `/plugins/honeygui/sim-status` 都显式设置
+  `auth: 'required'`，由 DSH 的 WebServer 验证 owner 会话。匿名请求拿不到设计器地址、端口和
+  访问令牌，也查不到工程路径。
+- **设计器本机服务**：每个服务实例启动时生成一个 256 位随机令牌，只监听 `127.0.0.1`。已经登录的
+  DSH 从 `/plugins/honeygui/url` 拿到带 `?hg_auth=` 的 iframe 地址；首次响应同时设置
+  `HttpOnly; SameSite=Strict; Path=/` 的 Cookie，供设计器后续同源请求使用。静态页、所有
+  `/api/*`（包括只读接口和 SSE）、方案面板和仿真面板都要求令牌或这个 Cookie，没有就返回 401；
+  非 `127.0.0.1` / `localhost` 的 `Host` 返回 403。设计器不开 CORS；Origin 或 Sec-Fetch-Site
+  表明写请求来自跨站页面时返回 403（`isCrossSiteWrite`）。重载插件或重启 DSH 会换新令牌，旧页面
+  随即失效。
+- **项目目录**：`ws` 必须是真实存在、包含 `project.json` 的目录。`/api/file` 的 `path` 和
+  `/api/files` 的写入路径是相对工程根的路径，不能包含 `..`；逐级检查后拒绝经过符号链接或
+  Windows junction 的路径，工程快照也不跟随符号链接。`/api/files` 只会写
+  `ui/`、`i18n/`、`assets/`、`src/` 下的白名单位置，以及 `project.json`、`styles.json`、
+  `CMakeLists.txt`。`/api/browse`、`/api/create-project`、`/api/check-projects` 为了选择父目录、
+  新建工程和清理最近工程，必须能访问工程目录之外的路径，但它们受同样的 owner 令牌保护。
+- **边界**：这是 DSH 的单 owner 本机服务，不是面向多租户或公网的服务。获授权的 owner 可以通过
+  设计器的文件夹选择器明确授权任意本地目录；请勿把 DSH Web 端口、设计器端口或带 `hg_auth` 的
+  地址暴露给不可信的人。
+
 ## 限制
 
 - 支持：画布编辑、组件与属性、HML 读写、代码生成、资源转换与 romfs、本机编译（`honeygui_build`），
@@ -265,7 +294,8 @@ DSH 重启后同一会话的设计器回到原来的工程和文件。面板里�
 - 不支持：UART 烧录；LVGL 工程的编译与仿真（走 `lvgl-pc` 的 CMake 工程）。
 - 面板不下载浏览器内 WASM 编译器（`sim/clang`、`binaryen`）：DSH 里直接用本机 scons/gcc。
 - 回写白名单：`ui/`、`i18n/`、`assets/`、`src/`、`project.json`、`styles.json`、`CMakeLists.txt`。
-- 服务只监听 `127.0.0.1`，端口被占用时顺延；改 `port` 后重载插件。
+- 设计器服务只监听 `127.0.0.1`，且所有请求都要带每次启动的访问令牌或换来的 Cookie；端口被
+  占用时顺延；改 `port` 后重载插件。
 - 需要 DSH `>=0.2.2-rc.2`（0.2.2 起的版本，含预发布版，不设上限；`package.json` 的 `engines.dsh`，索引里同样声明，安装前会判兼容）。
 
 工程文件 API（`/api/project`、`/api/file`、`/api/files`、`/api/events`）的回写规则见主仓的

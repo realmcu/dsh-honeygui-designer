@@ -27,14 +27,18 @@
  *   GET  /api/variants/hml?ws=&id=  方案入口 HML 原文（缩略图用）
  *   GET  /variants-panel?ws=   设计模式左栏的方案面板页
  *
- * 只监听 127.0.0.1；除 browse / create-project 外，所有路径都必须落在 ws 指定的工程目录内。
- * 浏览器标记为跨站的写请求一律拒绝（见 isCrossSiteWrite）。
+ * 只监听 127.0.0.1。每个服务实例启动时生成随机访问令牌，所有请求（包括静态页、读接口、
+ * SSE 与方案面板）都要带令牌或令牌换来的 HttpOnly Cookie。令牌只由已登录 DSH 的
+ * /plugins/honeygui/url 路由下发；入口 URL 带 ?hg_auth=，首次响应设置同源 HttpOnly Cookie。
+ * 除 browse / create-project 外，所有文件路径都必须落在 ws 指定的工程目录内（含符号链接检查）。
+ * 浏览器标记为跨站或 Origin 不一致的写请求一律拒绝（见 isCrossSiteWrite）。
  *
  * 两种用法：
  *   node server.mjs --workspace D:/proj/watch     （命令行，独立运行）
  *   import { startDesignerServer } from './server.mjs'  （DSH 插件进程内启动）
  */
 import http from 'node:http';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -145,6 +149,12 @@ const state = {
    */
   selection: (globalThis[SELECTION_KEY] ??= new Map()),
   /**
+   * 已经通过这个设计服务实例访问过的工程。只有带本次访问令牌的请求才会走到
+   * workspaceOf（未授权请求在入口就被挡下），所以这里记录的是用户确实在设计器里
+   * 打开过的工程；宿主工具用它与 DSH 工作区、配置的 workspace 一起限定 project 参数。
+   */
+  openedWorkspaces: new Set(),
+  /**
    * 宿主注入的仿真能力（编译 + 启动原生窗口），由 index.js 提供：
    * `{ start(ws, options), status(ws), launch(ws) }`。纯静态托管没有它，端点返回 501。
    */
@@ -192,13 +202,17 @@ function workspaceOf(value) {
   if (typeof value !== 'string' || value === '') return undefined;
   const cached = workspaceCache.get(value);
   // 命中缓存也要确认工程还在：用户删掉工程目录后不能继续把它当有效工程
-  if (cached && fs.existsSync(path.join(cached, 'project.json'))) return cached;
+  if (cached && fs.existsSync(path.join(cached, 'project.json'))) {
+    state.openedWorkspaces.add(cached);
+    return cached;
+  }
   if (cached === '') return undefined;
   workspaceCache.delete(value);
   let resolved = path.resolve(value);
   try { resolved = fs.realpathSync(resolved); } catch { resolved = ''; }
   const valid = resolved !== '' && fs.existsSync(path.join(resolved, 'project.json'));
   workspaceCache.set(value, valid ? resolved : '');
+  if (valid) state.openedWorkspaces.add(resolved);
   return valid ? resolved : undefined;
 }
 
@@ -206,12 +220,24 @@ function workspaceOrDefault(value) {
   return workspaceOf(value) ?? state.workspace;
 }
 
-/** 相对路径 → 工程内绝对路径；越界返回 undefined */
+/** 相对路径 → 工程内绝对路径；越界或经过符号链接/联接点返回 undefined */
 function resolveInside(root, relative) {
   const clean = String(relative || '').replace(/\\/g, '/').replace(/^\/+/, '');
   if (clean.split('/').some(segment => segment === '..' || segment === '')) return undefined;
   const absolute = path.resolve(root, clean);
   if (absolute !== root && !absolute.startsWith(root + path.sep)) return undefined;
+  // 不只比对字面路径：工程里指向外面的 symlink / Windows junction 也会让读写落到 root 外。
+  // 逐级 lstat，经过任一链接就拒绝（不存在的新路径允许，供新建文件和目录用）。
+  let current = root;
+  for (const segment of clean.split('/')) {
+    current = path.join(current, segment);
+    try {
+      if (fs.lstatSync(current).isSymbolicLink()) return undefined;
+    } catch (error) {
+      if (error && error.code === 'ENOENT') break;
+      return undefined;
+    }
+  }
   return absolute;
 }
 
@@ -220,6 +246,8 @@ function* walk(current) {
   try { entries = fs.readdirSync(current, { withFileTypes: true }); } catch { return; }
   for (const entry of entries) {
     const full = path.join(current, entry.name);
+    // 项目快照不跟随符号链接：工程里一个指向 ~/.ssh 的链接不能变成 /api/project 的读取通道。
+    if (entry.isSymbolicLink()) continue;
     if (entry.isDirectory()) {
       if (!SKIPPED_DIRECTORIES.has(entry.name)) yield* walk(full);
       continue;
@@ -558,9 +586,90 @@ export function isCrossSiteWrite(req) {
   return false;
 }
 
-function createHandler() {
+/** iframe 的入口 URL 带它；服务端验过后换成 HttpOnly Cookie。 */
+const DESIGNER_AUTH_PARAM = 'hg_auth';
+
+/** 每个服务实例一份，DSH 重载插件会得到新令牌，旧页面随即失效。 */
+function createDesignerAuth() {
+  return {
+    token: crypto.randomBytes(32).toString('base64url'),
+    cookieName: `honeygui_designer_${crypto.randomBytes(6).toString('hex')}`,
+  };
+}
+
+function requestHeader(req, name) {
+  const value = req.headers[name];
+  return typeof value === 'string' ? value : Array.isArray(value) ? value[0] : undefined;
+}
+
+function sameSecret(presented, expected) {
+  if (typeof presented !== 'string' || typeof expected !== 'string') return false;
+  const a = Buffer.from(presented);
+  const b = Buffer.from(expected);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+function cookieValue(header, name) {
+  if (typeof header !== 'string') return undefined;
+  for (const part of header.split(';')) {
+    const at = part.indexOf('=');
+    if (at === -1) continue;
+    if (part.slice(0, at).trim() === name) return part.slice(at + 1).trim();
+  }
+  return undefined;
+}
+
+/**
+ * DNS rebinding 防护：服务只认本机 Host。攻击者把自己的域名解析到 127.0.0.1 时，
+ * 浏览器仍会带那个域名作 Host，在这里被拒绝；端口不参与判断，SSH 转发也能用。
+ */
+function isLoopbackHost(req) {
+  const host = requestHeader(req, 'host');
+  if (!host) return false;
+  try {
+    const hostname = new URL(`http://${host}`).hostname.replace(/\.$/, '').toLowerCase();
+    return hostname === '127.0.0.1' || hostname === 'localhost' || hostname === '[::1]';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 所有设计服务请求的准入检查。授权来源有三个，都必须带同一个每实例随机令牌：
+ *   - iframe 入口 URL 的 ?hg_auth=（只由 DSH 已认证路由下发）
+ *   - 首次访问后换到的 HttpOnly + SameSite=Strict Cookie（设计器内的后续 API 请求）
+ *   - 测试/宿主内部可用的 Authorization: Bearer（浏览器页面不用）
+ */
+function admitDesignerRequest(req, url, auth) {
+  if (!isLoopbackHost(req)) {
+    return { ok: false, status: 403, code: 'HOST_NOT_ALLOWED', message: 'the designer only accepts loopback Host headers' };
+  }
+  const queryToken = url.searchParams.get(DESIGNER_AUTH_PARAM);
+  const bearer = /^Bearer\s+(.+)$/i.exec(requestHeader(req, 'authorization') || '')?.[1]?.trim();
+  const cookie = cookieValue(requestHeader(req, 'cookie'), auth.cookieName);
+  if (!sameSecret(queryToken, auth.token) && !sameSecret(bearer, auth.token) && !sameSecret(cookie, auth.token)) {
+    return { ok: false, status: 401, code: 'UNAUTHORIZED', message: 'open the designer through DSH or the URL printed by the CLI' };
+  }
+  return { ok: true, setCookie: !sameSecret(cookie, auth.token) };
+}
+
+function createHandler(auth) {
   return async (req, res) => {
     const url = new URL(req.url || '/', 'http://127.0.0.1');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+
+    const admitted = admitDesignerRequest(req, url, auth);
+    if (!admitted.ok) return fail(res, admitted.status, admitted.code, admitted.message);
+    if (admitted.setCookie) {
+      res.setHeader('Set-Cookie', [
+        `${auth.cookieName}=${auth.token}`,
+        'Path=/',
+        'HttpOnly',
+        'SameSite=Strict',
+      ].join('; '));
+    }
+
     const ws = workspaceOrDefault(url.searchParams.get('ws'));
 
     if (url.pathname.startsWith('/api/') && isCrossSiteWrite(req)) {
@@ -966,7 +1075,8 @@ export function startDesignerServer(options = {}) {
   if (options.simInspect && typeof options.simInspect.request === 'function') {
     state.simInspect = options.simInspect;
   }
-  const server = http.createServer(createHandler());
+  const auth = createDesignerAuth();
+  const server = http.createServer(createHandler(auth));
   return (async () => {
     // 先关掉上一个实例：否则旧实例会继续占着端口、跑着旧代码，
     // 面板可能连的是它，而插件/工具读的是新实例（"点了没反应"就是这么来的）。
@@ -983,7 +1093,16 @@ export function startDesignerServer(options = {}) {
     const handle = {
       port: actual,
       url: `http://127.0.0.1:${actual}/`,
+      /** 给宿主路由和单测拼授权 URL 用；不要把令牌写进日志或共享给外部。 */
+      authToken: auth.token,
+      /** 给入口 URL 加访问凭据；持有它就能访问这个设计服务实例。 */
+      authorize: value => {
+        const authorized = new URL(String(value), `http://127.0.0.1:${actual}/`);
+        authorized.searchParams.set(DESIGNER_AUTH_PARAM, auth.token);
+        return authorized.toString();
+      },
       workspace: state.workspace,
+      openedWorkspaces: () => [...state.openedWorkspaces],
       dist: state.dist,
       /** 读某个工程最近一次上报的选区快照；没有就 undefined */
       readSelection: ws => state.selection.get(ws),
@@ -1072,6 +1191,11 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     workspace: args.workspace ?? process.env.HONEYGUI_WORKSPACE,
   }).then(handle => {
     console.log(`workspace: ${handle.workspace ?? '<pass ?ws= or --workspace>'}`);
+    const target = new URL(handle.url);
+    target.searchParams.set('embed', '1');
+    if (handle.workspace) target.searchParams.set('ws', handle.workspace);
+    console.log(`open: ${handle.authorize(target)}`);
+    console.log('keep this URL private: hg_auth is the access token for this designer instance');
   }).catch(error => {
     console.error(error);
     process.exit(1);

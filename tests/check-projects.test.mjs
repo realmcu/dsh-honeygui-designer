@@ -25,7 +25,7 @@ function makeProject(name) {
 
 const check = async paths => (await fetch(`${base}/api/check-projects`, {
   method: 'POST',
-  headers: { 'Content-Type': 'application/json' },
+  headers: { 'Content-Type': 'application/json', authorization: `Bearer ${server.authToken}` },
   body: JSON.stringify({ paths }),
 })).json();
 
@@ -58,10 +58,14 @@ test('空列表或非法参数不报错，也不误报', async () => {
 
 test('工程目录被删后不再被当作有效工程（缓存失效）', async () => {
   const dir = makeProject('Cached');
-  const opened = await fetch(`${base}/api/project?ws=${encodeURIComponent(dir)}`);
+  const opened = await fetch(`${base}/api/project?ws=${encodeURIComponent(dir)}`, {
+    headers: { authorization: `Bearer ${server.authToken}` },
+  });
   assert.equal(opened.status, 200);
   fs.rmSync(dir, { recursive: true, force: true });
-  const again = await fetch(`${base}/api/project?ws=${encodeURIComponent(dir)}`);
+  const again = await fetch(`${base}/api/project?ws=${encodeURIComponent(dir)}`, {
+    headers: { authorization: `Bearer ${server.authToken}` },
+  });
   assert.equal(again.status, 400);
   assert.equal((await again.json()).error.code, 'NO_WORKSPACE');
 });

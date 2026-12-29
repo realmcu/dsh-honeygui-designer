@@ -54,6 +54,42 @@ function isProject(dir) {
   return typeof dir === 'string' && dir !== '' && fs.existsSync(path.join(dir, 'project.json'));
 }
 
+function canonicalPath(value) {
+  try {
+    return fs.realpathSync(path.resolve(String(value)));
+  } catch {
+    return undefined;
+  }
+}
+
+function isPathWithin(root, target) {
+  const relative = path.relative(root, target);
+  return relative === '' || (relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
+}
+
+/**
+ * 模型可传的 project 只能落在已经交给 DSH 的工作区、插件配置的 workspace，或本次设计服务
+ * 实例中用户实际打开过的工程里。设计器打开任意目录要经过 owner 认证；模型没有这个令牌，
+ * 不能自己编一个 project 路径读取/生成工作区外的工程。
+ *
+ * 这是工具参数的边界，不是操作系统沙箱：已授权的工程内仍会调用本机引擎和编译器。
+ */
+export function isWithinAuthorizedWorkspace(project, { configured, workspaces = [], opened = [] } = {}) {
+  const target = canonicalPath(project);
+  if (!target) return false;
+  const roots = [
+    configured,
+    ...workspaces.map(workspace => (typeof workspace === 'string' ? workspace : workspace?.path)),
+    ...opened,
+  ];
+  for (const root of roots) {
+    if (!root) continue;
+    const realRoot = canonicalPath(root);
+    if (realRoot && isPathWithin(realRoot, target)) return true;
+  }
+  return false;
+}
+
 /**
  * 解析要打开的工程目录（纯函数，便于单测）。
  *
@@ -168,6 +204,9 @@ export function apply(ctx, config = {}) {
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact',
     path: '/plugins/honeygui/url',
+    // 只有已登录 DSH 的 owner 能拿到设计器地址和本次实例的访问令牌。
+    // WebServer 的默认策略也是 required，这里显式写出，避免再被改成 anonymous。
+    auth: 'required',
     handler(_req, res) {
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
       res.setHeader('Cache-Control', 'no-store');
@@ -180,13 +219,12 @@ export function apply(ctx, config = {}) {
       const sessionId = params.get('session') || undefined;
       const project = params.get('project') ? path.resolve(params.get('project')) : undefined;
       const resolved = resolveWorkspace({ project, sessionId, configured: configuredWorkspace, workspaces: listWorkspaces() });
-      const query = new URLSearchParams({ embed: '1' });
-      if (resolved) {
-        query.set('ws', resolved.path);
-      }
+      const target = new URL(handle.url);
+      target.searchParams.set('embed', '1');
+      if (resolved) target.searchParams.set('ws', resolved.path);
       res.end(JSON.stringify({
         ok: true,
-        url: `${handle.url}?${query.toString()}`,
+        url: handle.authorize(target),
         workspace: resolved ? resolved.path : null,
         source: resolved ? resolved.source : 'none',
       }));
@@ -197,6 +235,7 @@ export function apply(ctx, config = {}) {
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact',
     path: '/plugins/honeygui/sim-status',
+    auth: 'required',
     async handler(req, res) {
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
       res.setHeader('Cache-Control', 'no-store');
@@ -219,6 +258,15 @@ export function apply(ctx, config = {}) {
     }
     if (!fs.existsSync(path.join(dir, 'project.json'))) {
       throw new Error(`${dir} 下没有 project.json，不是 HoneyGUI 工程目录`);
+    }
+    if (requested && !isWithinAuthorizedWorkspace(dir, {
+      configured: configuredWorkspace,
+      workspaces: listWorkspaces(),
+      opened: handle.openedWorkspaces?.() ?? [],
+    })) {
+      throw new Error(
+        `工程目录不在已授权的工作区中：${dir}。请先在 DSH 中把它作为工作区打开，或先在 HoneyGUI 设计器里打开它`
+      );
     }
     return dir;
   }

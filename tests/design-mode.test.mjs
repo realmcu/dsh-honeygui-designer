@@ -97,17 +97,18 @@ test('设计服务：跨站写返回 403、不改文件；方案面板页可访�
   fs.writeFileSync(path.join(project, 'ui', 'main.hml'), 'original');
   const server = await startDesignerServer({ port: 0 });
   const base = `http://127.0.0.1:${server.port}`;
+  const authorization = { authorization: `Bearer ${server.authToken}` };
   try {
     const attacked = await fetch(`${base}/api/files?ws=${encodeURIComponent(project)}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'text/plain', Origin: 'https://evil.example', 'Sec-Fetch-Site': 'cross-site' },
+      headers: { ...authorization, 'Content-Type': 'text/plain', Origin: 'https://evil.example', 'Sec-Fetch-Site': 'cross-site' },
       body: JSON.stringify({ files: [{ path: 'ui/main.hml', base64: Buffer.from('pwned').toString('base64') }] }),
     });
     assert.equal(attacked.status, 403);
     assert.equal((await attacked.json()).error.code, 'CROSS_SITE');
     assert.equal(fs.readFileSync(path.join(project, 'ui', 'main.hml'), 'utf8'), 'original');
 
-    const panel = await fetch(`${base}/variants-panel?ws=${encodeURIComponent(project)}`);
+    const panel = await fetch(`${base}/variants-panel?ws=${encodeURIComponent(project)}`, { headers: authorization });
     assert.equal(panel.status, 200);
     assert.match(panel.headers.get('content-type'), /text\/html/);
     assert.match(await panel.text(), /保存当前设计为方案/);
