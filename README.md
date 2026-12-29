@@ -2,8 +2,8 @@
 
 在 DSH 右侧面板里打开 HoneyGUI 浏览器设计器，画布编辑的就是本机工程目录里的 `ui/*.hml`。
 对话留在中间、设计器在右边：agent 改文件后面板自动刷新，拖控件改完自动写回磁盘。
-另外注册四个工具：不开面板也能校验、生成 C（含资源转换与 romfs）、调用本机编译器编译，
-以及读面板里的实时选区。
+另外注册一组工具：不开面板也能校验、生成 C（含资源转换与 romfs）、调用本机编译器编译、
+读面板里的实时选区、诊断环境并生成问题反馈草稿，以及读取和操作仿真。
 
 npm 包名 `dsh-honeygui-designer`。DSH 插件市场索引优先列已发布的 npm 版本，没有时保留 git 来源兜底（见「发布」）。
 设计器、HML 解析、代码生成与仿真工具链的源码在 [HoneyDesigner](https://github.com/realmcu/HoneyDesigner)
@@ -232,6 +232,8 @@ DSH 重启后同一会话的设计器回到原来的工程和文件。面板里�
 | `honeygui_validate` | 校验 `ui/` 下全部 HML（结构、引擎支持、资源存在性、点击目标尺寸/出屏/遮挡），只读 |
 | `honeygui_codegen` | 按 HML 生成 `src/` 下的 C 代码，并转换 `assets/`、打包 romfs（`assets: false` 只生成代码） |
 | `honeygui_build` | 调用本机 SCons + gcc/g++ 编译，产出仿真可执行文件（需要 PATH 上有 `scons` 与 `gcc`） |
+| `honeygui_diagnose` | 诊断工程与本机环境：缺哪些编译工具（scons/gcc）及安装步骤、LVGL 工程不支持编译/仿真、串口/烧录需求推荐已有 DSH 插件（区分未装 / 已装未启用 / 已启用）、工程目录缺失；返回问题清单与修复步骤，只读 |
+| `honeygui_report_issue` | 对确认的设计器 / 固件 / 插件 bug 生成预填标题和 Markdown 正文的 GitHub issue 草稿与新建链接；按根因选仓库，附加版本与工程摘要，隐藏常见令牌、超长时截断；只生成不提交 |
 | `honeygui_selection` | 读面板里的实时选区（文件、选中控件的 id/类型/父级/坐标、是否有未保存改动） |
 | `honeygui_variant_save` | 把当前工程存成一个命名方案（快照） |
 | `honeygui_variant_list` | 列出工程的全部方案（最新在前） |
@@ -252,6 +254,29 @@ DSH 重启后同一会话的设计器回到原来的工程和文件。面板里�
 `project` 参数缺省用解析到的工程目录。`honeygui_build` 用包里自带的 `lib/sim`
 （`win32_sim` 脚手架 + 头文件 + 预编译库）加本机编译器，走的是和 VS Code 扩展
 「仿真」前完全相同的构建链路；LVGL 工程仍走 `lvgl-pc` 的 CMake 工程，不在其中。
+
+### 问题诊断与引导
+
+插件会在问题出现前/出现时自己判断，并在**配置本机环境**、**安装已有 DSH 插件**与**记录 GitHub issue** 之间分流：
+
+- `honeygui_diagnose`（规则在 `server/diagnose.mjs`）汇总缺的编译工具（`scons` / `gcc`）、
+  `project.json` 摘要（`targetEngine`、`uart` 等）和已装插件情况，返回问题清单与修复步骤：
+  - `env`：缺工具时给出本机安装命令；
+  - `plugin`：需要串口调试（用户要做烧录/串口，或工程配置了 `uart`）时推荐
+    `dsh-serial-debugger`，并通过宿主 `pluginManager.listBundles` 判断是未装、已装未启用还是已启用，
+    未装时引导到 DSH 插件页安装（用户同意后才由 agent 用 `plugin_manager` 装）；
+  - `project`：LVGL 工程不支持编译/仿真、工程目录缺失等给出替代做法。
+- 确认是设计器、HoneyGUI 固件或本插件自身的 bug（环境步骤已做仍失败、用法正确且可复现）时，用
+  `honeygui_report_issue`（规则在 `server/issue.mjs`）生成预填标题、Markdown 正文与 GitHub 新建 issue 链接：
+  - `designer` → [realmcu/HoneyDesigner](https://github.com/realmcu/HoneyDesigner)：设计器界面、HML 解析/校验、代码生成、资源转换、画布/预览/仿真界面等；
+  - `firmware` → [realmcu/HoneyGUI](https://github.com/realmcu/HoneyGUI)：HoneyGUI 固件/SDK 的运行时、驱动、渲染、组件库等；
+  - `plugin` → [realmcu/dsh-honeygui-designer](https://github.com/realmcu/dsh-honeygui-designer)：本 DSH 插件的面板加载、服务/API、工具、方案快照等集成问题。
+  工具会附带插件/DSH/设计器版本、系统与 Node 版本、可选工程摘要，自动隐藏常见令牌，超长内容会截断并标记
+  `truncated`。它只生成草稿和链接，**不会自动提交**，由用户复核后在 GitHub 页面提交；环境问题、用法限制、
+  缺少已有插件不应报成 bug。
+- 插件同时注册内嵌 skill `honeygui-troubleshoot`，告诉 agent 先调 `honeygui_diagnose`，按 `fix.kind`
+  讲解并引导配置环境或安装插件，确认是 bug 才调用 `honeygui_report_issue`；模型按需加载，不常驻系统提示。
+- 普通建模、校验、生成 C 不依赖编译器，也不受影响。
 
 ### 仿真检查与仿真视图
 

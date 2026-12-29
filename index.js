@@ -19,13 +19,65 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { listVariants, saveVariant, applyVariant } from './server/variants.mjs';
+import { diagnose, RECOMMENDED_PLUGINS } from './server/diagnose.mjs';
+import { buildIssue } from './server/issue.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ENGINE = path.join(HERE, 'engine', 'generate.mjs');
+const PACKAGE_VERSION = (() => {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(HERE, 'package.json'), 'utf8')).version;
+  } catch {
+    return undefined;
+  }
+})();
+const DESIGNER_BUILD = (() => {
+  try {
+    const designer = JSON.parse(fs.readFileSync(path.join(HERE, 'designer-build.json'), 'utf8'))?.designer;
+    if (!designer || typeof designer.commit !== 'string') return undefined;
+    return `${designer.repo || 'HoneyDesigner'}@${designer.commit.slice(0, 12)}${designer.dirty ? ' (dirty)' : ''}`;
+  } catch {
+    return undefined;
+  }
+})();
 /** 编译用的仿真工具链（win32_sim 脚手架、引擎头文件与预编译库），随包分发 */
 const LIB_SIM = path.join(HERE, 'lib', 'sim');
 /** 编译要在 PATH 上找到的工具；缺失时给出可执行的安装提示 */
 const BUILD_TOOLS = ['scons', 'gcc'];
+
+/**
+ * 排障 skill：告诉 agent 遇到（或预测到）设计器问题时先诊断，再按修复路径引导用户
+ * 配置本机环境或安装已有 DSH 插件；确认是设计器/固件/插件 bug 才生成 GitHub issue 草稿。
+ * 随插件注册，模型按需加载，不常驻占上下文。
+ */
+const TROUBLESHOOT_SKILL = [
+  '# HoneyGUI 设计器排障与问题反馈',
+  '',
+  '用户使用 HoneyDesigner / DSH HoneyGUI 设计器插件时遇到报错、功能异常或做不到的反馈，按下面处理：',
+  '',
+  '## 1. 先诊断，按根因分流',
+  '- 先调用 `honeygui_diagnose` 拿结构化结果；知道用户要做什么就带上 `need`（build / simulate / flash / serial）。',
+  '- 把预测到的问题用用户的语言讲清楚：是什么问题、依据是什么、怎么解决；不要只念 JSON。',
+  '- 按 `fix.kind` 给出修复路径：',
+  '  - `env`：本机环境缺少工具（scons / gcc 等）。把 `fix.steps` 的安装步骤告诉用户；用户同意时可以代为执行安装命令，需要重开终端或重启 DSH 的步骤要提醒用户。环境配置属于可解决项，不要开 GitHub issue。',
+  '  - `plugin`：问题靠一个已有 DSH 插件解决（例如串口调试）。先说清插件能解决什么；用户同意后再安装：',
+  '    - 未安装：有 `plugin_manager` 工具时调用 `install_bundle`，包名用 `fix.package`；没有该工具时让用户在 DSH 左侧 Plugins → Discover 搜索安装。安装后按 DSH 提示重启或启用，并检查结果。',
+  '    - 已安装但未启用：引导用户在 DSH 插件页启用，或用可用工具启用；不要重复安装。',
+  '    - 已安装且已启用：直接提示打开对应面板使用。`fix.installed` 为 true 时不要重复推荐安装。',
+  '    - 未经用户同意不要安装插件。缺少已有插件即可解决的问题，优先引导安装，不要当成设计器 bug 报 issue。',
+  '  - `project`：工程类型或用法上的限制（例如 LVGL 工程不支持编译/仿真），按步骤给出替代方案。',
+  '- 没有问题时不要硬找问题。',
+  '',
+  '## 2. 确认是 bug 才记 GitHub issue',
+  '- 环境步骤已做仍失败、用法正确且可复现的功能异常，才按根因选择类别并调用 `honeygui_report_issue`：',
+  '  - `designer`（realmcu/HoneyDesigner）：设计器界面、HML 解析/校验、代码生成、资源转换、画布/预览/仿真界面行为等设计器自身 bug。',
+  '  - `firmware`（realmcu/HoneyGUI）：HoneyGUI 固件/SDK 的运行时行为、驱动/渲染/组件库等固件问题（不是插件或设计器产物本身的问题）。',
+  '  - `plugin`（realmcu/dsh-honeygui-designer）：本 DSH 插件的集成、面板加载、服务/API、工具、方案快照等适配层 bug。',
+  '- 不确定根因时先补充信息、缩小范围；不要编造复现步骤、日志或环境，也不要把环境配置、用法限制、未装插件报成 bug。',
+  '- 调用 `honeygui_report_issue` 时传真实的最小标题 `title`、现象 `description`、复现步骤 `steps`、报错/日志 `error`；有相关工程时传 `project` 路径。工具会附加插件/DSH/设计器版本、系统和工程摘要，并隐藏常见令牌。',
+  '- 工具只生成草稿和预填 GitHub 链接，不会自动提交。把标题、目标仓库和链接给用户，请用户复核后再在 GitHub 提交；不要把草稿说成“已提交 issue”。',
+  '- 若结果 `truncated` 为 true，提醒用户链接里的内容已截断，需要在 GitHub 页面补充完整日志。',
+].join('\n');
 
 /**
  * 编译前先把仿真脚手架（lib/sim/win32_sim）放进 build/，只补缺的文件、不删任何东西。
@@ -423,6 +475,93 @@ export function apply(ctx, config = {}) {
     });
     return Promise.all(BUILD_TOOLS.map(name => probe(name).then(ok => (ok ? null : name))))
       .then(results => results.filter(Boolean));
+  }
+
+  /** 安全读取宿主服务：精简组合里没有这个服务时返回 undefined，不让诊断本身失败 */
+  function safeService(name) {
+    try {
+      return ctx.get(name) || undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** 读取运行中的 DSH 版本；用于 issue 环境信息，服务不可用时省略 */
+  async function runtimeVersion() {
+    for (const name of ['runtime', 'Runtime']) {
+      const service = safeService(name);
+      if (!service || typeof service.getVersion !== 'function') continue;
+      try {
+        const value = await service.getVersion();
+        if (typeof value === 'string' && value.trim()) return value.trim();
+        if (typeof value?.version === 'string' && value.version.trim()) return value.version.trim();
+      } catch {
+        // 宿主服务不可用时继续尝试下一个名称
+      }
+    }
+    return undefined;
+  }
+
+  /** project.json 里与诊断相关的字段；缺失或损坏时当空对象 */
+  function readProjectFacts(dir) {
+    try {
+      const config = JSON.parse(fs.readFileSync(path.join(dir, 'project.json'), 'utf8'));
+      if (!config || typeof config !== 'object') return {};
+      const facts = {};
+      for (const key of ['name', 'targetEngine', 'resolution', 'pixelMode']) {
+        if (typeof config[key] === 'string' && config[key] !== '') facts[key] = config[key];
+      }
+      if (config.uart && typeof config.uart === 'object') {
+        const uart = {};
+        for (const key of ['port', 'chipType']) {
+          if (typeof config.uart[key] === 'string' && config.uart[key] !== '') uart[key] = config.uart[key];
+        }
+        if (typeof config.uart.baudRate === 'number') uart.baudRate = config.uart.baudRate;
+        if (Object.keys(uart).length > 0) facts.uart = uart;
+      }
+      return facts;
+    } catch {
+      return {};
+    }
+  }
+
+  /** 推荐的 DSH 插件是否已安装 / 已启用：问宿主的 pluginManager；问不到按未装处理 */
+  async function installedRecommendedPlugins() {
+    const names = RECOMMENDED_PLUGINS.map(item => item.package);
+    const manager = safeService('pluginManager');
+    if (names.length === 0 || !manager || typeof manager.listBundles !== 'function') return {};
+    try {
+      const bundles = await manager.listBundles({ names });
+      const result = {};
+      for (const bundle of Array.isArray(bundles) ? bundles : []) {
+        if (!bundle || typeof bundle.name !== 'string') continue;
+        result[bundle.name] = { installed: bundle.installed !== false, enabled: bundle.enabled === true };
+      }
+      return result;
+    } catch {
+      return {};
+    }
+  }
+
+  /** 收集诊断事实并给出预测结论：缺什么、怎么配环境、要不要装插件 */
+  async function collectDiagnosis(dir, { needs = [], missingTools } = {}) {
+    const facts = {
+      missingTools: missingTools ?? await missingBuildTools(),
+      platform: process.platform,
+      needs,
+      installedPlugins: await installedRecommendedPlugins(),
+    };
+    if (!dir) {
+      return diagnose({
+        ...facts,
+        projectMissing: true,
+        projectMessage: '没有指定工程：传 project，或在插件配置里设置 workspace，或把工程目录作为 DSH 工作区打开',
+      });
+    }
+    if (!isProject(dir)) {
+      return diagnose({ ...facts, projectMissing: true, projectMessage: `${dir} 下没有 project.json，不是 HoneyGUI 工程目录` });
+    }
+    return diagnose({ ...facts, project: readProjectFacts(dir) });
   }
 
   /** 每个工程的编译/仿真任务状态，面板轮询 /api/simulate/status 读它 */
@@ -1170,6 +1309,186 @@ export function apply(ctx, config = {}) {
       };
     },
   }), 'honeygui: build tool');
+
+  // ---------------------------------------------------------------------------
+  // 问题诊断：对可能出现的问题自己判断，引导用户配本机环境或装已有 DSH 插件
+  // ---------------------------------------------------------------------------
+
+  ctx.effect(() => ctx.tools.register({
+    name: 'honeygui_diagnose',
+    description:
+      'Diagnose the current HoneyGUI project and machine before or when a problem appears: missing local build tools (scons/gcc) '
+      + 'with setup steps, unsupported project types (LVGL target engine), UART flashing/serial needs with a recommended DSH plugin '
+      + '(and whether it is already installed), and a missing project directory. Read-only. Returns predicted issues, each with a fix: '
+      + 'environment setup steps or a DSH plugin to install. Explain the predicted issue and its fix to the user; install a recommended '
+      + 'plugin only after the user agrees, through the plugin_manager tool or the DSH Plugins page.',
+    parameters: {
+      type: 'object',
+      properties: {
+        project: {
+          type: 'string',
+          description: 'Absolute project directory containing project.json. Defaults to the plugin workspace.',
+        },
+        need: {
+          type: 'string',
+          enum: ['build', 'simulate', 'flash', 'serial'],
+          description: 'What the user is about to do, when known. "flash" and "serial" add serial-plugin guidance.',
+        },
+      },
+      additionalProperties: false,
+    },
+    output: {
+      schema: {
+        type: 'object',
+        properties: {
+          ok: { type: 'boolean' },
+          guidance: { type: 'string' },
+          issues: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                id: { type: 'string' },
+                severity: { type: 'string' },
+                title: { type: 'string' },
+                detail: { type: 'string' },
+                fix: {
+                  type: 'object',
+                  properties: {
+                    kind: { type: 'string' },
+                    summary: { type: 'string' },
+                    package: { type: 'string' },
+                    installed: { type: 'boolean' },
+                    steps: { type: 'array', items: { type: 'string' } },
+                  },
+                  additionalProperties: false,
+                },
+              },
+              additionalProperties: false,
+            },
+          },
+        },
+        additionalProperties: false,
+      },
+      render(_args, value) {
+        if (!Array.isArray(value?.issues) || value.issues.length === 0) {
+          return text('HoneyGUI 诊断：没有发现环境或工程配置上的问题。');
+        }
+        return text(`HoneyGUI 诊断：预测到 ${value.issues.length} 个问题\n${value.guidance}`);
+      },
+    },
+    async execute(args) {
+      if (!handle.ready) {
+        throw new Error('设计服务还在启动，稍后重试');
+      }
+      const requested = args?.project ? path.resolve(String(args.project)) : undefined;
+      const resolved = resolveWorkspace({ project: requested, configured: configuredWorkspace, workspaces: listWorkspaces() });
+      const needs = typeof args?.need === 'string' && args.need !== '' ? [args.need] : [];
+      return collectDiagnosis(resolved?.path, { needs });
+    },
+  }), 'honeygui: diagnose tool');
+
+  ctx.effect(() => ctx.tools.register({
+    name: 'honeygui_report_issue',
+    description:
+      'Generate a prefilled GitHub issue draft (title, Markdown body, and clickable new-issue URL) for a confirmed bug in the HoneyGUI designer, '
+      + 'HoneyGUI firmware/SDK, or this DSH plugin. Use only after diagnosis shows it is not an environment setup or missing-plugin problem. '
+      + 'Does not submit anything or modify files: show the draft/link and let the user review and submit. '
+      + 'Attaches plugin/DSH/designer versions, OS, Node and optional project summary; common tokens are hidden and oversized content is trimmed.',
+    parameters: {
+      type: 'object',
+      properties: {
+        category: {
+          type: 'string',
+          enum: ['designer', 'firmware', 'plugin'],
+          description: 'Root-cause repo: designer = HoneyDesigner editor/HML/codegen/resource conversion/UI; firmware = HoneyGUI firmware/SDK; plugin = this DSH integration (panel, server, tools, variants).',
+        },
+        title: {
+          type: 'string',
+          description: 'Short, factual issue title in the user\'s language; required.',
+        },
+        description: {
+          type: 'string',
+          description: 'What happened, what was expected, and any conditions; required. Do not include secrets.',
+        },
+        steps: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Minimal reproducible steps, in order. Omit when not known; never invent steps.',
+        },
+        error: {
+          type: 'string',
+          description: 'Actual error message or relevant log excerpt. Omit when there is none; never invent logs.',
+        },
+        project: {
+          type: 'string',
+          description: 'Optional absolute HoneyGUI project directory to attach its project.json summary (name, targetEngine, resolution, pixelMode, UART).',
+        },
+      },
+      required: ['category', 'title', 'description'],
+      additionalProperties: false,
+    },
+    output: {
+      schema: {
+        type: 'object',
+        properties: {
+          ok: { type: 'boolean' },
+          category: { type: 'string' },
+          repo: { type: 'string' },
+          title: { type: 'string' },
+          body: { type: 'string' },
+          url: { type: 'string' },
+          truncated: { type: 'boolean' },
+        },
+        additionalProperties: false,
+      },
+      render(_args, value) {
+        if (!value?.url) return text('HoneyGUI issue 草稿生成失败。');
+        const lines = [
+          `已生成 GitHub issue 草稿（${value.repo}）：${value.title}`,
+          `请用户确认后打开链接提交：${value.url}`,
+          '尚未提交：可在 GitHub 页面修改后再提交。',
+        ];
+        if (value.truncated) lines.push('草稿内容较长，部分内容已截断，请提醒用户补充完整日志。');
+        return text(lines.join('\n'));
+      },
+    },
+    async execute(args = {}) {
+      const requested = typeof args?.project === 'string' && args.project.trim() !== '' ? path.resolve(args.project.trim()) : undefined;
+      const projectDir = requested
+        ? (isProject(requested) ? requested : undefined)
+        : resolveWorkspace({ configured: configuredWorkspace, workspaces: listWorkspaces() })?.path;
+      const environment = {
+        pluginVersion: PACKAGE_VERSION,
+        dshVersion: await runtimeVersion(),
+        designer: DESIGNER_BUILD,
+        os: `${process.platform} ${process.arch}`,
+        node: process.version,
+      };
+      if (projectDir && isProject(projectDir)) {
+        const facts = readProjectFacts(projectDir);
+        if (Object.keys(facts).length > 0) environment.project = facts;
+      }
+      return buildIssue({ ...args, environment });
+    },
+  }), 'honeygui: report issue tool');
+
+  // 把「先诊断、再引导装插件/配环境，确认是 bug 才记 issue」的方法交给模型：按需加载，不常驻系统提示
+  ctx.effect(() => {
+    const skills = safeService('skills');
+    if (!skills || typeof skills.register !== 'function') return undefined;
+    try {
+      return skills.register({
+        name: 'honeygui-troubleshoot',
+        description: 'Diagnose HoneyGUI designer problems: guide local environment setup or installing an existing DSH plugin; for confirmed designer/firmware/plugin bugs, generate a prefilled GitHub issue draft with honeygui_report_issue.',
+        source: 'plugin',
+        content: TROUBLESHOOT_SKILL,
+      });
+    } catch (error) {
+      console.warn(`[honeygui] troubleshoot skill not registered: ${error instanceof Error ? error.message : String(error)}`);
+      return undefined;
+    }
+  }, 'honeygui: troubleshoot skill');
 
   // ---------------------------------------------------------------------------
   // 运行时检查工具：让 AI 自己在仿真里验证（读控件树 / 点击 / 等稳定 / 截图）
