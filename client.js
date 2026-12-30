@@ -19,6 +19,12 @@
  * 置顶与归档数据推导，见下面的 binding 区块。
  */
 
+/*
+ * 整份脚本放进块作用域：DSH 预加载或热重载时可能再次执行同一段 classic script。
+ * 顶层 const/let/class 会落在全局词法环境，重复求值会报 "Identifier ... has already
+ * been declared"；块作用域让每次求值各自持有一份 binding，已注册的工厂仍可正常使用。
+ */
+{
 // ---- binding：工程 ↔ 会话的关联规则（纯函数，tests/binding.test.mjs 直接加载这一段）----
 // binding-start
 const binding = (() => {
@@ -1512,3 +1518,4 @@ html[data-platform='darwin'][data-fullscreen] [data-hg-design-header]{height:38p
     };
   },
 });
+}
