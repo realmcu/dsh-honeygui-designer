@@ -17,7 +17,8 @@
 - 插件启动一个只监听 `127.0.0.1` 的本机服务（默认端口 39300），提供设计器静态站点
   和工程文件 API。每次启动生成随机访问令牌；已登录 DSH 的 `/plugins/honeygui/url`
   （`auth: 'required'`）才会下发带令牌的 iframe 地址，首次响应同时设置
-  HttpOnly、SameSite=Strict 的 Cookie。所有页面、文件 API、SSE 和方案/仿真面板没有
+  HttpOnly、SameSite=None; Secure 的 Cookie，供跨站 iframe 内的后续脚本与接口请求使用。
+  所有页面、文件 API、SSE 和方案/仿真面板没有
   令牌或 Cookie 都返回 401。
 - 设计器静态站点随包分发（包内 `web/`）；本地开发时可以用配置 `distDir` 或环境变量
   `HONEYGUI_DIST` 指向 HoneyDesigner 主仓的 `dist/web`（先执行 `npm run build:web`）。

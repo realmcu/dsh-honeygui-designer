@@ -29,7 +29,8 @@
  *
  * 只监听 127.0.0.1。每个服务实例启动时生成随机访问令牌，所有请求（包括静态页、读接口、
  * SSE 与方案面板）都要带令牌或令牌换来的 HttpOnly Cookie。令牌只由已登录 DSH 的
- * /plugins/honeygui/url 路由下发；入口 URL 带 ?hg_auth=，首次响应设置同源 HttpOnly Cookie。
+ * /plugins/honeygui/url 路由下发；入口 URL 带 ?hg_auth=，首次响应设置 HttpOnly Cookie，
+ * 供 DSH 里跨站 iframe 的后续脚本和接口请求继续鉴权。
  * 除 browse / create-project 外，所有文件路径都必须落在 ws 指定的工程目录内（含符号链接检查）。
  * 浏览器标记为跨站或 Origin 不一致的写请求一律拒绝（见 isCrossSiteWrite）。
  *
@@ -637,7 +638,8 @@ function isLoopbackHost(req) {
 /**
  * 所有设计服务请求的准入检查。授权来源有三个，都必须带同一个每实例随机令牌：
  *   - iframe 入口 URL 的 ?hg_auth=（只由 DSH 已认证路由下发）
- *   - 首次访问后换到的 HttpOnly + SameSite=Strict Cookie（设计器内的后续 API 请求）
+ *   - 首次访问后换到的 HttpOnly + SameSite=None; Secure Cookie（跨站 iframe 的
+ *     脚本、静态资源与 API 请求都会携带；服务只监听本机，入口令牌仍然必需）
  *   - 测试/宿主内部可用的 Authorization: Bearer（浏览器页面不用）
  */
 function admitDesignerRequest(req, url, auth) {
@@ -666,7 +668,8 @@ function createHandler(auth) {
         `${auth.cookieName}=${auth.token}`,
         'Path=/',
         'HttpOnly',
-        'SameSite=Strict',
+        'SameSite=None',
+        'Secure',
       ].join('; '));
     }
 

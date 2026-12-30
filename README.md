@@ -297,7 +297,8 @@ DSH 重启后同一会话的设计器回到原来的工程和文件。面板里�
   访问令牌，也查不到工程路径。
 - **设计器本机服务**：每个服务实例启动时生成一个 256 位随机令牌，只监听 `127.0.0.1`。已经登录的
   DSH 从 `/plugins/honeygui/url` 拿到带 `?hg_auth=` 的 iframe 地址；首次响应同时设置
-  `HttpOnly; SameSite=Strict; Path=/` 的 Cookie，供设计器后续同源请求使用。静态页、所有
+  `HttpOnly; SameSite=None; Secure; Path=/` 的 Cookie，供 DSH 跨站 iframe 中设计器的后续脚本、
+  资源和接口请求使用。静态页、所有
   `/api/*`（包括只读接口和 SSE）、方案面板和仿真面板都要求令牌或这个 Cookie，没有就返回 401；
   非 `127.0.0.1` / `localhost` 的 `Host` 返回 403。设计器不开 CORS；Origin 或 Sec-Fetch-Site
   表明写请求来自跨站页面时返回 403（`isCrossSiteWrite`）。重载插件或重启 DSH 会换新令牌，旧页面

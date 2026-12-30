@@ -1,7 +1,7 @@
 /**
  * 设计服务的访问边界：
  *   - 所有页面、文件 API、方案面板、SSE 都要求本次启动的访问令牌；
- *   - 令牌由已认证的 DSH 路由下发，换成 HttpOnly + SameSite=Strict Cookie 后供页面同源请求；
+ *   - 令牌由已认证的 DSH 路由下发，换成 HttpOnly + SameSite=None; Secure Cookie 后供跨站 iframe 内的脚本与接口请求；
  *   - Host 只接受本机（防 DNS rebinding）；
  *   - 文件接口不跟随工程内的符号链接 / Junction 走出工程根。
  *
@@ -99,7 +99,8 @@ test('授权 URL 换 HttpOnly Cookie；Bearer 测试凭据可用；非本机 Hos
     assert.ok(setCookie, '响应要设置授权 Cookie');
     assert.match(setCookie, /^honeygui_designer_[a-f0-9]+=/);
     assert.match(setCookie, /;\s*HttpOnly(?:;|$)/i);
-    assert.match(setCookie, /;\s*SameSite=Strict(?:;|$)/i);
+    assert.match(setCookie, /;\s*SameSite=None(?:;|$)/i);
+    assert.match(setCookie, /;\s*Secure(?:;|$)/i);
     assert.match(setCookie, /;\s*Path=\/(?:;|$)/i);
     const cookie = setCookie.split(';')[0];
 
