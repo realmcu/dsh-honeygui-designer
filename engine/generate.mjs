@@ -14976,26 +14976,26 @@ var require_opentype = __commonJS({
         }
         return void 0;
       };
-      Substitution.prototype.add = function(feature, sub, script, language) {
+      Substitution.prototype.add = function(feature, sub2, script, language) {
         if (/ss\d\d/.test(feature)) {
-          return this.addSingle(feature, sub, script, language);
+          return this.addSingle(feature, sub2, script, language);
         }
         switch (feature) {
           case "aalt":
           case "salt":
-            if (typeof sub.by === "number") {
-              return this.addSingle(feature, sub, script, language);
+            if (typeof sub2.by === "number") {
+              return this.addSingle(feature, sub2, script, language);
             }
-            return this.addAlternate(feature, sub, script, language);
+            return this.addAlternate(feature, sub2, script, language);
           case "dlig":
           case "liga":
           case "rlig":
-            return this.addLigature(feature, sub, script, language);
+            return this.addLigature(feature, sub2, script, language);
           case "ccmp":
-            if (sub.by instanceof Array) {
-              return this.addMultiple(feature, sub, script, language);
+            if (sub2.by instanceof Array) {
+              return this.addMultiple(feature, sub2, script, language);
             }
-            return this.addLigature(feature, sub, script, language);
+            return this.addLigature(feature, sub2, script, language);
         }
         return void 0;
       };
@@ -25784,8 +25784,19 @@ var COMPONENT_PROPERTY_TYPES = {
     cameraLookX: "number",
     cameraLookY: "number",
     cameraLookZ: "number",
+    cameraFov: "number",
     touchRotationEnabled: "boolean",
-    autoRotationEnabled: "boolean"
+    touchRotationSensitivity: "number",
+    autoRotationEnabled: "boolean",
+    autoRotationSpeed: "number",
+    primitiveWidth: "number",
+    primitiveHeight: "number",
+    primitiveDepth: "number",
+    primitiveRadius: "number",
+    primitiveSegments: "number",
+    primitiveRings: "number",
+    primitiveEmissive: "number",
+    primitiveLighting: "boolean"
   },
   // ─── 蜂窝菜单 ───
   hg_menu_cellular: {
@@ -30733,12 +30744,12 @@ function planEntrance(viewWidth, viewHeight, pieces, options) {
     }
     const softness = 0.92 + jitter(i, 2) * 0.16;
     const main2 = { v: lead, k: k * softness, z: damping, eps: 0.15 };
-    const cross = { v: lead, k: k * 1.45 * softness, z: Math.min(1, damping + 0.08), eps: 0.15 };
+    const cross2 = { v: lead, k: k * 1.45 * softness, z: Math.min(1, damping + 0.08), eps: 0.15 };
     const rotZ = Math.max(0.3, Math.min(1, damping - 0.23));
     const scaleZ = Math.max(0.4, Math.min(1, damping - 0.06));
     const [dx, dy, rot, scaleOffset] = simulateSprings([
-      { from: offX, ...burst || !vertical ? cross : main2 },
-      { from: offY, ...burst || vertical ? main2 : cross },
+      { from: offX, ...burst || !vertical ? cross2 : main2 },
+      { from: offY, ...burst || vertical ? main2 : cross2 },
       { from: tilt, v: 0, k: rotK, z: rotZ, eps: 0.03 },
       { from: scaleFrom - 1, v: 0.3, k: k * 1.2, z: scaleZ, eps: 8e-4 }
     ], maxFrames);
@@ -32551,15 +32562,468 @@ var VideoGenerator = class {
   }
 };
 
+// src/shared/primitive3d.ts
+var PRIMITIVE_3D_TYPES = ["cube", "plane", "sphere", "cylinder", "cone"];
+var PRIMITIVE_3D_FORMAT_VERSION = 2;
+var PRIMITIVE_3D_DESCRIPTOR_DIR = "generated3d";
+var PRIMITIVE_3D_FLAT_SEGMENT_LIMIT = 8;
+var PRIMITIVE_3D_MATERIALS = ["matte", "plastic", "metal"];
+var PRIMITIVE_3D_DEFAULT_MATERIAL = "plastic";
+var PRIMITIVE_3D_MATERIAL_PRESETS = {
+  matte: { ambient: 0.55, diffuse: 0.55, specular: 0.08, shininess: 8 },
+  plastic: { ambient: 0.5, diffuse: 0.62, specular: 0.4, shininess: 20 },
+  metal: { ambient: 0.4, diffuse: 0.72, specular: 0.85, shininess: 48 }
+};
+var CAMERA_3D_DEFAULT_FOV = 90;
+var PRIMITIVE_3D_DEFAULTS = {
+  cube: { type: "cube", width: 1.6, height: 1.6, depth: 1.6, radius: 0.9, segments: 32, rings: 16, color: "#1E6BFF", emissive: 0, material: PRIMITIVE_3D_DEFAULT_MATERIAL, lighting: true },
+  plane: { type: "plane", width: 2.4, height: 2.4, depth: 1.6, radius: 0.9, segments: 32, rings: 16, color: "#14D8CC", emissive: 0, material: PRIMITIVE_3D_DEFAULT_MATERIAL, lighting: true },
+  sphere: { type: "sphere", width: 1.6, height: 1.6, depth: 1.6, radius: 0.9, segments: 32, rings: 16, color: "#FF2D87", emissive: 0, material: PRIMITIVE_3D_DEFAULT_MATERIAL, lighting: true },
+  cylinder: { type: "cylinder", width: 1.6, height: 1.8, depth: 1.6, radius: 0.8, segments: 32, rings: 16, color: "#FF7A1A", emissive: 0, material: PRIMITIVE_3D_DEFAULT_MATERIAL, lighting: true },
+  cone: { type: "cone", width: 1.8, height: 1.8, depth: 1.8, radius: 0.9, segments: 32, rings: 16, color: "#12D65A", emissive: 0, material: PRIMITIVE_3D_DEFAULT_MATERIAL, lighting: true }
+};
+var PRIMITIVE_3D_LIGHT_OFFSET = { x: -0.5, y: -11 / 15, z: -5 / 3 };
+function normalizePrimitive3DType(value) {
+  if (typeof value !== "string") {
+    return void 0;
+  }
+  return PRIMITIVE_3D_TYPES.includes(value) ? value : void 0;
+}
+function normalizePrimitive3DMaterial(value) {
+  return typeof value === "string" && PRIMITIVE_3D_MATERIALS.includes(value) ? value : PRIMITIVE_3D_DEFAULT_MATERIAL;
+}
+function isPrimitive3DMode(data) {
+  return data?.modelSource === "primitive";
+}
+function readNumber(value, fallback) {
+  const n = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(n) ? n : fallback;
+}
+function readBoolean(value, fallback) {
+  if (typeof value === "boolean") {
+    return value;
+  }
+  if (value === "true" || value === 1) {
+    return true;
+  }
+  if (value === "false" || value === 0) {
+    return false;
+  }
+  return fallback;
+}
+function readPositive(value, fallback) {
+  const n = readNumber(value, fallback);
+  return n > 0 ? Math.min(n, 1e3) : fallback;
+}
+function readInteger(value, fallback, min, max) {
+  const n = Math.round(readNumber(value, fallback));
+  return Math.min(max, Math.max(min, n));
+}
+function normalizeHexColor(value, fallback = "#1E6BFF") {
+  if (typeof value !== "string") {
+    return fallback;
+  }
+  const match2 = value.trim().match(/^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/);
+  if (!match2) {
+    return fallback;
+  }
+  let hex = match2[1];
+  if (hex.length === 3) {
+    hex = hex.split("").map((c) => c + c).join("");
+  }
+  if (hex.length === 8) {
+    hex = hex.slice(0, 6);
+  }
+  return "#" + hex.toUpperCase();
+}
+function parsePrimitive3DColor(value) {
+  const hex = normalizeHexColor(value).slice(1);
+  return [
+    parseInt(hex.slice(0, 2), 16),
+    parseInt(hex.slice(2, 4), 16),
+    parseInt(hex.slice(4, 6), 16),
+    255
+  ];
+}
+function get3DCameraFov(data) {
+  return Math.min(170, Math.max(10, readNumber(data?.cameraFov, CAMERA_3D_DEFAULT_FOV)));
+}
+function toLite3DEngineFov(fov) {
+  return fov === 90 ? 90 : 180 - fov;
+}
+function getPrimitive3DSpec(data) {
+  const type = normalizePrimitive3DType(data?.primitiveType) ?? "cube";
+  const d = PRIMITIVE_3D_DEFAULTS[type];
+  return {
+    type,
+    width: readPositive(data?.primitiveWidth, d.width),
+    height: readPositive(data?.primitiveHeight, d.height),
+    depth: readPositive(data?.primitiveDepth, d.depth),
+    radius: readPositive(data?.primitiveRadius, d.radius),
+    segments: readInteger(data?.primitiveSegments, d.segments, 3, 64),
+    rings: readInteger(data?.primitiveRings, d.rings, 2, 64),
+    color: normalizeHexColor(data?.primitiveColor, d.color),
+    emissive: Math.min(1, Math.max(0, readNumber(data?.primitiveEmissive, d.emissive))),
+    material: normalizePrimitive3DMaterial(data?.primitiveMaterial),
+    lighting: readBoolean(data?.primitiveLighting, d.lighting)
+  };
+}
+function getPrimitive3DLightPosition(worldX, worldY, worldZ) {
+  const z = worldZ > 0 ? worldZ : 30;
+  return [
+    worldX + z * PRIMITIVE_3D_LIGHT_OFFSET.x,
+    worldY + z * PRIMITIVE_3D_LIGHT_OFFSET.y,
+    z + z * PRIMITIVE_3D_LIGHT_OFFSET.z
+  ];
+}
+function getPrimitive3DLightState(data) {
+  const spec = getPrimitive3DSpec(data);
+  const preset = PRIMITIVE_3D_MATERIAL_PRESETS[spec.material];
+  return {
+    enabled: spec.lighting,
+    material: spec.material,
+    ambient: preset.ambient,
+    diffuse: preset.diffuse,
+    specular: preset.specular,
+    shininess: preset.shininess,
+    position: getPrimitive3DLightPosition(
+      readNumber(data?.worldX, 0),
+      readNumber(data?.worldY, 0),
+      readNumber(data?.worldZ, 30)
+    )
+  };
+}
+function formatHashNumber(value) {
+  return Number(value.toFixed(6)).toString();
+}
+function hashPrimitive3DText(text) {
+  let a = 2166136261;
+  let b = 2654435769;
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    a = Math.imul(a ^ code, 16777619) >>> 0;
+    b = Math.imul(b ^ code, 2246822507) >>> 0;
+  }
+  return a.toString(16).padStart(8, "0") + b.toString(16).padStart(8, "0");
+}
+function getPrimitive3DKey(data) {
+  const s = getPrimitive3DSpec(data);
+  const canonical = {
+    version: PRIMITIVE_3D_FORMAT_VERSION,
+    type: s.type,
+    color: s.color,
+    emissive: formatHashNumber(s.emissive)
+  };
+  switch (s.type) {
+    case "cube":
+      canonical.width = formatHashNumber(s.width);
+      canonical.height = formatHashNumber(s.height);
+      canonical.depth = formatHashNumber(s.depth);
+      break;
+    case "plane":
+      canonical.width = formatHashNumber(s.width);
+      canonical.height = formatHashNumber(s.height);
+      break;
+    case "sphere":
+      canonical.radius = formatHashNumber(s.radius);
+      canonical.segments = s.segments;
+      canonical.rings = s.rings;
+      break;
+    case "cylinder":
+    case "cone":
+      canonical.radius = formatHashNumber(s.radius);
+      canonical.height = formatHashNumber(s.height);
+      canonical.segments = s.segments;
+      break;
+  }
+  return hashPrimitive3DText(JSON.stringify(canonical));
+}
+function getPrimitive3DRelativePath(data) {
+  return `${PRIMITIVE_3D_DESCRIPTOR_DIR}/prim_${getPrimitive3DKey(data)}.bin`;
+}
+function getPrimitive3DVfsPath(data) {
+  return "/" + getPrimitive3DRelativePath(data);
+}
+function vec(x, y, z) {
+  return { x, y, z };
+}
+function add(a, b) {
+  return { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z };
+}
+function sub(a, b) {
+  return { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z };
+}
+function dot(a, b) {
+  return a.x * b.x + a.y * b.y + a.z * b.z;
+}
+function cross(a, b) {
+  return {
+    x: a.y * b.z - a.z * b.y,
+    y: a.z * b.x - a.x * b.z,
+    z: a.x * b.y - a.y * b.x
+  };
+}
+function normalize(a) {
+  const len = Math.hypot(a.x, a.y, a.z);
+  return len > 1e-8 ? vec(a.x / len, a.y / len, a.z / len) : vec(0, 1, 0);
+}
+var GeometryBuilder = class {
+  constructor() {
+    this.triangles = [];
+  }
+  addTriangle(p0, p1, p2, n0, n1, n2, outwardHint, uv0 = [0, 0], uv1 = [1, 0], uv2 = [1, 1]) {
+    const raw = cross(sub(p1, p0), sub(p2, p0));
+    if (Math.hypot(raw.x, raw.y, raw.z) < 1e-10) {
+      return;
+    }
+    if (dot(raw, outwardHint) < 0) {
+      [p1, p2] = [p2, p1];
+      [n0, n1, n2] = [n0, n2, n1];
+      [uv0, uv1, uv2] = [uv0, uv2, uv1];
+    }
+    const make = (pos, normal, uv) => ({
+      pos,
+      normal: normalize(normal),
+      texcoord: { x: uv[0], y: uv[1] }
+    });
+    this.triangles.push({
+      vertices: [make(p0, n0, uv0), make(p1, n1, uv1), make(p2, n2, uv2)]
+    });
+  }
+  addQuad(p0, p1, p2, p3, n0, n1, n2, n3, outwardHint) {
+    this.addTriangle(p0, p1, p2, n0, n1, n2, outwardHint, [0, 0], [1, 0], [1, 1]);
+    this.addTriangle(p0, p2, p3, n0, n2, n3, outwardHint, [0, 0], [1, 1], [0, 1]);
+  }
+};
+function flattenTriangleNormals(triangles) {
+  for (const triangle of triangles) {
+    const [a, b, c] = triangle.vertices;
+    const normal = normalize(cross(sub(b.pos, a.pos), sub(c.pos, a.pos)));
+    a.normal = normal;
+    b.normal = vec(normal.x, normal.y, normal.z);
+    c.normal = vec(normal.x, normal.y, normal.z);
+  }
+}
+function buildBox(builder, width, height, depth) {
+  const x = width / 2;
+  const y = height / 2;
+  const z = depth / 2;
+  const faces = [
+    { points: [vec(-x, -y, z), vec(x, -y, z), vec(x, y, z), vec(-x, y, z)], normal: vec(0, 0, 1) },
+    { points: [vec(x, -y, -z), vec(-x, -y, -z), vec(-x, y, -z), vec(x, y, -z)], normal: vec(0, 0, -1) },
+    { points: [vec(x, -y, z), vec(x, -y, -z), vec(x, y, -z), vec(x, y, z)], normal: vec(1, 0, 0) },
+    { points: [vec(-x, -y, -z), vec(-x, -y, z), vec(-x, y, z), vec(-x, y, -z)], normal: vec(-1, 0, 0) },
+    { points: [vec(-x, y, z), vec(x, y, z), vec(x, y, -z), vec(-x, y, -z)], normal: vec(0, 1, 0) },
+    { points: [vec(-x, -y, -z), vec(x, -y, -z), vec(x, -y, z), vec(-x, -y, z)], normal: vec(0, -1, 0) }
+  ];
+  for (const face of faces) {
+    const [p0, p1, p2, p3] = face.points;
+    builder.addQuad(p0, p1, p2, p3, face.normal, face.normal, face.normal, face.normal, face.normal);
+  }
+}
+function buildPlane(builder, width, height) {
+  const x = width / 2;
+  const y = height / 2;
+  const front = vec(0, 0, -1);
+  const back = vec(0, 0, 1);
+  const vertices = [
+    vec(-x, -y, 0),
+    vec(x, -y, 0),
+    vec(x, y, 0),
+    vec(-x, y, 0)
+  ];
+  builder.addQuad(vertices[0], vertices[1], vertices[2], vertices[3], front, front, front, front, front);
+  builder.addQuad(vertices[0], vertices[1], vertices[2], vertices[3], back, back, back, back, back);
+}
+function buildSphere(builder, radius, segments, rings) {
+  const point = (i, j) => {
+    const theta = i / segments * Math.PI * 2;
+    const phi = j / rings * Math.PI;
+    const sinPhi = Math.sin(phi);
+    const pos = vec(
+      radius * sinPhi * Math.cos(theta),
+      radius * Math.cos(phi),
+      radius * sinPhi * Math.sin(theta)
+    );
+    return {
+      pos,
+      normal: normalize(pos),
+      texcoord: { x: i / segments, y: 1 - j / rings }
+    };
+  };
+  for (let j = 0; j < rings; j++) {
+    for (let i = 0; i < segments; i++) {
+      const a = point(i, j);
+      const b = point(i + 1, j);
+      const c = point(i + 1, j + 1);
+      const d = point(i, j + 1);
+      const hint = add(add(a.pos, b.pos), add(c.pos, d.pos));
+      if (j === 0) {
+        builder.addTriangle(
+          a.pos,
+          c.pos,
+          d.pos,
+          a.normal,
+          c.normal,
+          d.normal,
+          hint,
+          [a.texcoord.x, a.texcoord.y],
+          [c.texcoord.x, c.texcoord.y],
+          [d.texcoord.x, d.texcoord.y]
+        );
+      } else if (j === rings - 1) {
+        builder.addTriangle(
+          a.pos,
+          b.pos,
+          c.pos,
+          a.normal,
+          b.normal,
+          c.normal,
+          hint,
+          [a.texcoord.x, a.texcoord.y],
+          [b.texcoord.x, b.texcoord.y],
+          [c.texcoord.x, c.texcoord.y]
+        );
+      } else {
+        builder.addTriangle(
+          a.pos,
+          b.pos,
+          c.pos,
+          a.normal,
+          b.normal,
+          c.normal,
+          hint,
+          [a.texcoord.x, a.texcoord.y],
+          [b.texcoord.x, b.texcoord.y],
+          [c.texcoord.x, c.texcoord.y]
+        );
+        builder.addTriangle(
+          a.pos,
+          c.pos,
+          d.pos,
+          a.normal,
+          c.normal,
+          d.normal,
+          hint,
+          [a.texcoord.x, a.texcoord.y],
+          [c.texcoord.x, c.texcoord.y],
+          [d.texcoord.x, d.texcoord.y]
+        );
+      }
+    }
+  }
+}
+function buildCylinder(builder, radius, height, segments) {
+  const half = height / 2;
+  const up = vec(0, -1, 0);
+  const down = vec(0, 1, 0);
+  for (let i = 0; i < segments; i++) {
+    const t0 = i / segments * Math.PI * 2;
+    const t1 = (i + 1) / segments * Math.PI * 2;
+    const c0 = Math.cos(t0);
+    const s0 = Math.sin(t0);
+    const c1 = Math.cos(t1);
+    const s1 = Math.sin(t1);
+    const p0 = vec(radius * c0, -half, radius * s0);
+    const p1 = vec(radius * c1, -half, radius * s1);
+    const p2 = vec(radius * c1, half, radius * s1);
+    const p3 = vec(radius * c0, half, radius * s0);
+    const n0 = vec(c0, 0, s0);
+    const n1 = vec(c1, 0, s1);
+    builder.addQuad(p0, p1, p2, p3, n0, n1, n1, n0, vec(c0 + c1, 0, s0 + s1));
+    const topCenter = vec(0, -half, 0);
+    const bottomCenter = vec(0, half, 0);
+    builder.addTriangle(topCenter, p0, p1, up, up, up, up);
+    builder.addTriangle(bottomCenter, p3, p2, down, down, down, down);
+  }
+}
+function buildCone(builder, radius, height, segments) {
+  const half = height / 2;
+  const apex = vec(0, -half, 0);
+  const baseDown = vec(0, 1, 0);
+  for (let i = 0; i < segments; i++) {
+    const t0 = i / segments * Math.PI * 2;
+    const t1 = (i + 1) / segments * Math.PI * 2;
+    const tm = (t0 + t1) / 2;
+    const b0 = vec(radius * Math.cos(t0), half, radius * Math.sin(t0));
+    const b1 = vec(radius * Math.cos(t1), half, radius * Math.sin(t1));
+    const n0 = normalize(vec(Math.cos(t0) * height, -radius, Math.sin(t0) * height));
+    const n1 = normalize(vec(Math.cos(t1) * height, -radius, Math.sin(t1) * height));
+    const tipNormal = normalize(add(n0, n1));
+    builder.addTriangle(apex, b0, b1, tipNormal, n0, n1, vec(Math.cos(tm), 0, Math.sin(tm)));
+    const baseCenter = vec(0, half, 0);
+    builder.addTriangle(baseCenter, b0, b1, baseDown, baseDown, baseDown, baseDown);
+  }
+}
+function buildPrimitive3DGeometry(spec) {
+  const builder = new GeometryBuilder();
+  switch (spec.type) {
+    case "cube":
+      buildBox(builder, spec.width, spec.height, spec.depth);
+      break;
+    case "plane":
+      buildPlane(builder, spec.width, spec.height);
+      break;
+    case "sphere":
+      buildSphere(builder, spec.radius, spec.segments, spec.rings);
+      break;
+    case "cylinder":
+      buildCylinder(builder, spec.radius, spec.height, spec.segments);
+      break;
+    case "cone":
+      buildCone(builder, spec.radius, spec.height, spec.segments);
+      break;
+  }
+  if ((spec.type === "sphere" || spec.type === "cylinder" || spec.type === "cone") && spec.segments <= PRIMITIVE_3D_FLAT_SEGMENT_LIMIT) {
+    flattenTriangleNormals(builder.triangles);
+  }
+  return { triangles: builder.triangles };
+}
+
 // src/codegen/honeygui/components/Model3DGenerator.ts
 var Model3DGenerator = class {
+  /**
+   * 内置图元的材质光照声明（模型级点光源）。关闭光照时不生成，引擎退回平面着色。
+   */
+  generateLightDeclaration(component) {
+    if (!isPrimitive3DMode(component.data)) {
+      return "";
+    }
+    const light = getPrimitive3DLightState(component.data);
+    if (!light.enabled) {
+      return "";
+    }
+    const f3 = (value) => `${value.toFixed(3)}f`;
+    const [lx, ly, lz] = light.position;
+    let code = `// ${component.name} material lighting (${light.material})
+`;
+    code += `static const l3_point_light_t ${component.id}_light = {
+`;
+    code += `    .enabled = true,
+`;
+    code += `    .ambient = ${f3(light.ambient)},
+`;
+    code += `    .diffuse = ${f3(light.diffuse)},
+`;
+    code += `    .specular = ${f3(light.specular)},
+`;
+    code += `    .shininess = ${f3(light.shininess)},
+`;
+    code += `    .position = {${f3(lx)}, ${f3(ly)}, ${f3(lz)}},
+`;
+    code += `};
+
+`;
+    return code;
+  }
   /**
    * Generate global transform callback and animation update callback
    */
   generateCallbacks(component) {
+    const isPrimitive = isPrimitive3DMode(component.data);
     const modelPath = component.data?.modelPath || "";
     const ext2 = modelPath.split(".").pop()?.toLowerCase();
-    if (ext2 !== "obj" && ext2 !== "gltf") {
+    if (!isPrimitive && ext2 !== "obj" && ext2 !== "gltf") {
       return "";
     }
     const callbackName = `${component.id}_global_cb`;
@@ -32589,13 +33053,13 @@ var Model3DGenerator = class {
 `;
       code += `static void ${updateCallbackName}(void *param) {
 `;
-      code += `    (void)param;
-`;
       if (touchRotationEnabled) {
         code += `    touch_info_t *tp = tp_get_info();
+`;
+        code += `    l3_model_base_t *model = ((gui_lite3d_t *)param)->model;
 
 `;
-        code += `    if (tp->pressed || tp->pressing) {
+        code += `    if (model != NULL && (tp->pressed || tp->pressing) && l3_model_on_click(model, tp->x, tp->y)) {
 `;
         const sensitivity = touchRotationSensitivity.toFixed(1);
         if (touchRotationAxis === "x") {
@@ -32610,6 +33074,9 @@ var Model3DGenerator = class {
         }
         code += `    }
 `;
+      } else {
+        code += `    (void)param;
+`;
       }
       if (autoRotationEnabled) {
         const speed = autoRotationSpeed.toFixed(3);
@@ -32620,9 +33087,11 @@ var Model3DGenerator = class {
 
 `;
     }
+    const engineFov = toLite3DEngineFov(get3DCameraFov(component.data));
+    code = this.generateLightDeclaration(component) + code;
     code += `static void ${callbackName}(l3_model_base_t *this) {
 `;
-    code += `    l3_camera_UVN_initialize(&this->camera, l3_4d_point(${cameraPosX}, ${cameraPosY}, ${cameraPosZ}), l3_4d_point(${cameraLookX}, ${cameraLookY}, ${cameraLookZ}), 1, 32767, 90, this->viewPortWidth, this->viewPortHeight);
+    code += `    l3_camera_UVN_initialize(&this->camera, l3_4d_point(${cameraPosX}, ${cameraPosY}, ${cameraPosZ}), l3_4d_point(${cameraLookX}, ${cameraLookY}, ${cameraLookZ}), 1, 32767, ${engineFov}, this->viewPortWidth, this->viewPortHeight);
 `;
     const staticRotationX = component.data?.rotationX ?? 0;
     const staticRotationY = component.data?.rotationY ?? 0;
@@ -32648,6 +33117,7 @@ var Model3DGenerator = class {
     const indentStr = "    ".repeat(indent);
     const parentRef = context.getParentRef(component);
     const { x, y, width, height } = component.position;
+    const isPrimitive = isPrimitive3DMode(component.data);
     const modelPath = component.data?.modelPath || "";
     const drawType = component.data?.drawType || "L3_DRAW_FRONT_AND_SORT";
     const ext2 = modelPath.split(".").pop()?.toLowerCase();
@@ -32656,19 +33126,28 @@ var Model3DGenerator = class {
       vfsPath = "/" + vfsPath;
     }
     let code = "";
-    if (ext2 === "obj" || ext2 === "gltf") {
+    if (isPrimitive || ext2 === "obj" || ext2 === "gltf") {
       const callbackName = `${component.id}_global_cb`;
       const updateCallbackName = `${component.id}_update_animation`;
-      const pathParts = vfsPath.split("/");
-      const fileName = pathParts[pathParts.length - 1];
-      const baseName = fileName.replace(/\.(obj|gltf)$/i, "");
-      const dirPath = pathParts.slice(0, -1).join("/");
-      const binFileName = ext2 === "obj" ? `desc_${baseName}.bin` : `gltf_desc_${baseName}.bin`;
-      const binPath = dirPath ? `${dirPath}/${binFileName}` : `/${binFileName}`;
+      let binPath;
+      if (isPrimitive) {
+        binPath = getPrimitive3DVfsPath(component.data);
+      } else {
+        const pathParts = vfsPath.split("/");
+        const fileName = pathParts[pathParts.length - 1];
+        const baseName = fileName.replace(/\.(obj|gltf)$/i, "");
+        const dirPath = pathParts.slice(0, -1).join("/");
+        const binFileName = ext2 === "obj" ? `desc_${baseName}.bin` : `gltf_desc_${baseName}.bin`;
+        binPath = dirPath ? `${dirPath}/${binFileName}` : `/${binFileName}`;
+      }
       code += `${indentStr}l3_model_base_t *${component.id}_model = l3_create_model_fs("${binPath}", ${drawType}, ${x}, ${y}, ${width}, ${height});
 `;
       code += `${indentStr}if (${component.id}_model) {
 `;
+      if (isPrimitive && getPrimitive3DLightState(component.data).enabled) {
+        code += `${indentStr}    l3_set_point_light(${component.id}_model, &${component.id}_light);
+`;
+      }
       code += `${indentStr}    l3_set_global_transform(${component.id}_model, (l3_global_transform_cb)${callbackName});
 `;
       code += `${indentStr}    gui_lite3d_t *${component.id} = gui_lite3d_create(${parentRef}, ${cLiteral(component.name)}, ${component.id}_model, 0, 0, ${width}, ${height});
@@ -35099,9 +35578,9 @@ var ProgressGenerator = class extends LabelGenerator {
 `;
       } else if (config.mode === "arc-dots") {
         for (let index = 0; index < config.count; index++) {
-          const dot = arcDotPosition(config, width, height, index);
+          const dot2 = arcDotPosition(config, width, height, index);
           const color = index < active ? convertColorWithOpacity(segmentActiveColor(config, index), config.activeOpacity) : convertColorWithOpacity(config.inactiveColor, config.inactiveOpacity);
-          code += `${pad}${component.id}_dots[${index}] = gui_circle_create(${parent}, "${component.id}_dot_${index}", ${dot.x}, ${dot.y}, ${dot.radius}, ${color});
+          code += `${pad}${component.id}_dots[${index}] = gui_circle_create(${parent}, "${component.id}_dot_${index}", ${dot2.x}, ${dot2.y}, ${dot2.radius}, ${color});
 `;
         }
       } else {
@@ -38910,7 +39389,7 @@ function parseColorAlpha(color) {
   }
   return 255;
 }
-function normalizeHexColor(value, fallback) {
+function normalizeHexColor2(value, fallback) {
   const raw = (value || "").trim();
   if (!raw.startsWith("#")) {
     return fallback;
@@ -38979,7 +39458,7 @@ function resolveGradientStops(rawStops, fallbackHex) {
   }
   const parsed = rawStops.map((item) => {
     const position = toFiniteNumber(item?.position, 0);
-    const colorHex = normalizeHexColor(String(item?.color || `#${fallbackHex}`), fallbackHex);
+    const colorHex = normalizeHexColor2(String(item?.color || `#${fallbackHex}`), fallbackHex);
     const frac = Math.max(0, Math.min(255, Math.round(position * 255)));
     return { colorHex, frac };
   }).sort((a, b) => a.frac - b.frac);
@@ -42119,9 +42598,9 @@ var LvglRectGenerator = class extends LvglBaseGenerator {
       const initialOn = component.data?.buttonInitialState === "on";
       const onColor = String(component.data?.buttonStateOnColor || "#00FF00");
       const offColor = String(component.data?.buttonStateOffColor || "#FF0000");
-      return normalizeHexColor(initialOn ? onColor : offColor, "FFFFFF");
+      return normalizeHexColor2(initialOn ? onColor : offColor, "FFFFFF");
     }
-    return normalizeHexColor(String(component.style?.fillColor || "#FFFFFF"), "FFFFFF");
+    return normalizeHexColor2(String(component.style?.fillColor || "#FFFFFF"), "FFFFFF");
   }
   generateGradient(component, gradientDirection, gradientStops, opacity) {
     const isSimpleLinear = gradientDirection === "horizontal" || gradientDirection === "vertical";
@@ -42230,9 +42709,9 @@ var LvglCircleGenerator = class extends LvglBaseGenerator {
       const initialOn = component.data?.buttonInitialState === "on";
       const onColor = String(component.data?.buttonStateOnColor || "#00FF00");
       const offColor = String(component.data?.buttonStateOffColor || "#FF0000");
-      return normalizeHexColor(initialOn ? onColor : offColor, "FFFFFF");
+      return normalizeHexColor2(initialOn ? onColor : offColor, "FFFFFF");
     }
-    return normalizeHexColor(String(component.style?.fillColor || "#FFFFFF"), "FFFFFF");
+    return normalizeHexColor2(String(component.style?.fillColor || "#FFFFFF"), "FFFFFF");
   }
   generateGradient(component, gradientType, gradientStops, opacity, startAngle, endAngle) {
     const gradVar = `${component.id}_grad_dsc`;
@@ -49133,7 +49612,7 @@ var AST = class {
   // is ^(?!\.), we can just prepend (?!\.) to the pattern (either root
   // or start or whatever) and prepend ^ or / at the Regexp construction.
   toRegExpSource(allowDot) {
-    const dot = allowDot ?? !!this.#options.dot;
+    const dot2 = allowDot ?? !!this.#options.dot;
     if (this.#root === this) {
       this.#flatten();
       this.#fillNegs();
@@ -49154,11 +49633,11 @@ var AST = class {
             const aps = addPatternStart;
             const needNoTrav = (
               // dots are allowed, and the pattern starts with [ or .
-              dot && aps.has(src.charAt(0)) || // the pattern starts with \., and then [ or .
+              dot2 && aps.has(src.charAt(0)) || // the pattern starts with \., and then [ or .
               src.startsWith("\\.") && aps.has(src.charAt(2)) || // the pattern starts with \.\., and then [ or .
               src.startsWith("\\.\\.") && aps.has(src.charAt(4))
             );
-            const needNoDot = !dot && !allowDot && aps.has(src.charAt(0));
+            const needNoDot = !dot2 && !allowDot && aps.has(src.charAt(0));
             start2 = needNoTrav ? startNoTraversal : needNoDot ? startNoDot : "";
           }
         }
@@ -49177,7 +49656,7 @@ var AST = class {
     }
     const repeated = this.type === "*" || this.type === "+";
     const start = this.type === "!" ? "(?:(?!(?:" : "(?:";
-    let body = this.#partsToRegExp(dot);
+    let body = this.#partsToRegExp(dot2);
     if (this.isStart() && this.isEnd() && !body && this.type !== "!") {
       const s = this.toString();
       const me = this;
@@ -49186,7 +49665,7 @@ var AST = class {
       me.#hasMagic = void 0;
       return [s, unescape(this.toString()), false, false];
     }
-    let bodyDotAllowed = !repeated || allowDot || dot || !startNoDot ? "" : this.#partsToRegExp(true);
+    let bodyDotAllowed = !repeated || allowDot || dot2 || !startNoDot ? "" : this.#partsToRegExp(true);
     if (bodyDotAllowed === body) {
       bodyDotAllowed = "";
     }
@@ -49195,11 +49674,11 @@ var AST = class {
     }
     let final = "";
     if (this.type === "!" && this.#emptyExt) {
-      final = (this.isStart() && !dot ? startNoDot : "") + starNoEmpty;
+      final = (this.isStart() && !dot2 ? startNoDot : "") + starNoEmpty;
     } else {
       const close = this.type === "!" ? (
         // !() must match something,but !(x) can match ''
-        "))" + (this.isStart() && !dot && !allowDot ? startNoDot : "") + star + ")"
+        "))" + (this.isStart() && !dot2 && !allowDot ? startNoDot : "") + star + ")"
       ) : this.type === "@" ? ")" : this.type === "?" ? ")?" : this.type === "+" && bodyDotAllowed ? ")" : this.type === "*" && bodyDotAllowed ? `)?` : `)${this.type}`;
       final = start + body + close;
     }
@@ -49242,12 +49721,12 @@ var AST = class {
     }
     this.#toString = void 0;
   }
-  #partsToRegExp(dot) {
+  #partsToRegExp(dot2) {
     return this.#parts.map((p) => {
       if (typeof p === "string") {
         throw new Error("string type in extglob ast??");
       }
-      const [re, _, _hasMagic, uflag] = p.toRegExpSource(dot);
+      const [re, _, _hasMagic, uflag] = p.toRegExpSource(dot2);
       this.#uflag = this.#uflag || uflag;
       return re;
     }).filter((p) => !(this.isStart() && this.isEnd()) || !!p).join("|");
@@ -49922,9 +50401,9 @@ var Minimatch = class {
     while (fileIndex <= after) {
       const m = this.#matchOne(file.slice(0, fileIndex + body.length), body, partial, fileIndex, 0);
       if (m && globStarDepth < this.maxGlobstarRecursion) {
-        const sub = this.#matchGlobStarBodySections(file, bodySegments, fileIndex + body.length, bodyIndex + 1, partial, globStarDepth + 1, sawTail);
-        if (sub !== false) {
-          return sub;
+        const sub2 = this.#matchGlobStarBodySections(file, bodySegments, fileIndex + body.length, bodyIndex + 1, partial, globStarDepth + 1, sawTail);
+        if (sub2 !== false) {
+          return sub2;
         }
       }
       const f3 = file[fileIndex];
@@ -55177,6 +55656,10 @@ var GLTFConverter = class {
   convert(gltfPath, binPath, txtPath, outputDir) {
     const parser = new GLTFParser();
     const model = parser.parse(gltfPath, outputDir);
+    this.writeModel(model, binPath, txtPath);
+  }
+  /** Write an already parsed / procedurally built model as a g3m descriptor. */
+  writeModel(model, binPath, txtPath) {
     const blob = new DataBlob();
     const sceneRootsBuf = Buffer.alloc(model.sceneRootIndices.length * 4);
     for (let i = 0; i < model.sceneRootIndices.length; i++) {
@@ -55235,7 +55718,9 @@ var GLTFConverter = class {
       fs39.mkdirSync(dir, { recursive: true });
     }
     fs39.writeFileSync(binPath, output);
-    this.binaryToTxtArray(output, txtPath);
+    if (txtPath) {
+      this.binaryToTxtArray(output, txtPath);
+    }
   }
   packHeader(model, offsets, dataBlobSize) {
     const buf = Buffer.alloc(88);
@@ -55616,6 +56101,58 @@ var Model3DConverterService = class {
       return { success: true, inputPath, outputPath };
     } catch (error) {
       return { success: false, inputPath, outputPath, error: error.message };
+    }
+  }
+  /**
+   * Build a g3m descriptor for a built-in 3D primitive without an external
+   * .obj / .gltf source file. Vertices use HoneyGUI's raw coordinate
+   * convention (Y down, default-facing side -Z); the Three.js preview applies
+   * the same axis mapping as external models.
+   */
+  async convertPrimitive(data, outputPath) {
+    try {
+      const spec = getPrimitive3DSpec(data);
+      const geometry = buildPrimitive3DGeometry(spec);
+      const triangles = geometry.triangles.map((triangle) => ({
+        vertices: triangle.vertices.map((vertex) => ({
+          pos: vertex.pos,
+          normal: vertex.normal,
+          texcoord: vertex.texcoord,
+          joints: [0, 0, 0, 0],
+          weights: [0, 0, 0, 0]
+        }))
+      }));
+      if (triangles.length === 0) {
+        return { success: false, inputPath: `primitive:${spec.type}`, outputPath, error: "Primitive produced no geometry" };
+      }
+      const model = {
+        sceneRootIndices: [0],
+        nodes: [{
+          translation: [0, 0, 0],
+          rotation: [0, 0, 0, 1],
+          scale: [1, 1, 1],
+          meshIndex: 0,
+          parentIndex: -1,
+          childrenIndices: [],
+          skinIndex: -1
+        }],
+        meshes: [{ primitives: [{ materialIndex: 0, triangles }] }],
+        materials: [{
+          baseColor: parsePrimitive3DColor(spec.color),
+          textureData: null,
+          emissive: spec.emissive
+        }],
+        skins: [],
+        animations: []
+      };
+      const outputDir = path39.dirname(outputPath);
+      if (!fs40.existsSync(outputDir)) {
+        fs40.mkdirSync(outputDir, { recursive: true });
+      }
+      this.gltfConverter.writeModel(model, outputPath);
+      return { success: true, inputPath: `primitive:${spec.type}`, outputPath };
+    } catch (error) {
+      return { success: false, inputPath: "primitive", outputPath, error: error.message };
     }
   }
   /**
@@ -59528,7 +60065,12 @@ var DEFAULT_GLASS_CONFIG = {
 };
 
 // tools/glass-generator/generator.ts
-var GUI_HEADER_OFFSET = 14;
+var FIELD_HEADER_SIZE = 24;
+var FIELD_MAGIC = 1178881095;
+var FIELD_VERSION = 1;
+var FIELD_SHIFT = 2;
+var FIELD_UNIT = 4;
+var FIELD_RANGE = 127;
 var GlassGenerator2 = class {
   constructor(config = {}) {
     this.config = { ...DEFAULT_GLASS_CONFIG, ...config };
@@ -59549,26 +60091,17 @@ var GlassGenerator2 = class {
     if (!lastCmd || lastCmd.type !== "end") {
       vectorPath.addCommand({ type: "end" });
     }
-    const distortion = this.config.distortion ?? 0.05;
-    const region = this.config.region ?? 1;
-    const alphaResult = this.getCloseShapeAlpha(vectorPath, distortion, 0, region);
-    const glassData = this.generateCloseShapeGlass(
-      alphaResult.alpha,
-      alphaResult.width,
-      alphaResult.height,
-      Math.floor(alphaResult.centerX),
-      Math.floor(alphaResult.centerY)
-    );
+    const field = this.generateFieldAsset(vectorPath);
     if (outputPath) {
-      fs49.writeFileSync(outputPath, glassData);
+      fs49.writeFileSync(outputPath, field.data);
     }
     return {
-      data: glassData,
-      width: alphaResult.width,
-      height: alphaResult.height,
+      data: field.data,
+      width: field.width,
+      height: field.height,
       format: "raw",
-      centerX: Math.floor(alphaResult.centerX),
-      centerY: Math.floor(alphaResult.centerY)
+      centerX: Math.floor(field.width / 2),
+      centerY: Math.floor(field.height / 2)
     };
   }
   /**
@@ -59759,100 +60292,70 @@ var GlassGenerator2 = class {
     return vectorPath;
   }
   /**
-   * 获取闭合形状的alpha值数组
-   * 对应Python: get_close_shape_alpha()
+   * 生成形状距离场资产 (gui_glass_field.h): 24 字节头部 + int8 网格，
+   * 网格单元中心存有符号距离(内部为负)，运行时双线性采样。
    */
-  getCloseShapeAlpha(path50, maxRatio, padding = 0, region = 1) {
-    const pathPoints = path50.getAllPoints();
-    if (pathPoints.length < 3) {
-      return { alpha: [], width: 0, height: 0, centerX: 0, centerY: 0 };
-    }
+  generateFieldAsset(path50) {
+    const points = path50.getAllPoints();
     const bbox = path50.getBoundingBox();
-    if (bbox.maxX === bbox.minX || bbox.maxY === bbox.minY) {
-      return { alpha: [], width: 0, height: 0, centerX: 0, centerY: 0 };
-    }
-    const shapeWidth = Math.floor(bbox.maxX - bbox.minX + 2 * padding);
-    const shapeHeight = Math.floor(bbox.maxY - bbox.minY + 2 * padding);
-    if (shapeWidth <= 0 || shapeHeight <= 0) {
-      return { alpha: [], width: 0, height: 0, centerX: 0, centerY: 0 };
-    }
-    const offsetX = -bbox.minX + padding;
-    const offsetY = -bbox.minY + padding;
-    const screenPoints = [];
-    let centerXSum = 0, centerYSum = 0;
-    for (const point of pathPoints) {
-      const x = point.x + offsetX;
-      const y = point.y + offsetY;
-      centerXSum += x;
-      centerYSum += y;
-      screenPoints.push({ x: Math.floor(x), y: Math.floor(y) });
-    }
-    const centerX = centerXSum / pathPoints.length;
-    const centerY = centerYSum / pathPoints.length;
-    const alpha = Array.from(
-      { length: shapeHeight },
-      () => Array(shapeWidth).fill(0)
-    );
-    for (let y = 0; y < shapeHeight; y++) {
-      for (let x = 0; x < shapeWidth; x++) {
-        if (!this.pointInPolygon(x, y, screenPoints)) continue;
-        const dx = x - centerX;
-        const dy = y - centerY;
-        const distanceFromCenter = Math.sqrt(dx * dx + dy * dy);
-        const boundaryDistance = this.rayPolygonIntersectionDistance(
-          centerX,
-          centerY,
-          dx,
-          dy,
-          screenPoints
-        );
-        if (boundaryDistance <= 1e-10) continue;
-        const threshold = boundaryDistance * (1 - region);
-        if (distanceFromCenter > threshold) {
-          const distanceRatio = Math.min(
-            (distanceFromCenter - threshold) / (boundaryDistance * region),
-            1
-          );
-          const t = distanceRatio;
-          alpha[y][x] = maxRatio * (5.5 * t * t - 2 * t * t * t);
+    const originX = Math.floor(bbox.minX);
+    const originY = Math.floor(bbox.minY);
+    const width = Math.max(1, Math.ceil(bbox.maxX) - originX);
+    const height = Math.max(1, Math.ceil(bbox.maxY) - originY);
+    const polygon = points.map((p) => ({ x: p.x - originX, y: p.y - originY }));
+    const cell = 1 << FIELD_SHIFT;
+    const gw = Math.ceil(width / cell);
+    const gh = Math.ceil(height / cell);
+    const output = Buffer.alloc(FIELD_HEADER_SIZE + gw * gh);
+    output.writeUInt32LE(FIELD_MAGIC, 0);
+    output.writeUInt32LE(FIELD_HEADER_SIZE, 4);
+    output.writeUInt16LE(FIELD_VERSION, 8);
+    output.writeUInt16LE(width, 10);
+    output.writeUInt16LE(height, 12);
+    output.writeUInt16LE(gw, 14);
+    output.writeUInt16LE(gh, 16);
+    output.writeUInt16LE(FIELD_HEADER_SIZE, 18);
+    output[20] = FIELD_SHIFT;
+    output[21] = FIELD_UNIT;
+    output[22] = FIELD_RANGE;
+    output[23] = 0;
+    for (let j = 0; j < gh; j++) {
+      for (let i = 0; i < gw; i++) {
+        const cx = (i + 0.5) * cell;
+        const cy = (j + 0.5) * cell;
+        let d = this.distanceToPolygon(cx, cy, polygon);
+        if (polygon.length >= 3 && this.pointInPolygon(cx, cy, polygon)) {
+          d = -d;
         }
+        let v = Math.round(d * FIELD_UNIT);
+        v = Math.max(-FIELD_RANGE, Math.min(FIELD_RANGE, v));
+        output[FIELD_HEADER_SIZE + j * gw + i] = v & 255;
       }
     }
-    return { alpha, width: shapeWidth, height: shapeHeight, centerX, centerY };
+    return { data: output, width, height };
   }
   /**
-   * 生成闭合形状的玻璃数据
-   * 对应Python: generate_close_shape_glass()
+   * 点到多边形边界的最短距离
    */
-  generateCloseShapeGlass(distortion, width, height, centerX, centerY) {
-    const output = Buffer.alloc(width * height * 2 + GUI_HEADER_OFFSET);
-    for (let y = 0; y < height; y++) {
-      for (let x = 0; x < width; x++) {
-        const dx = x - centerX;
-        const dy = y - centerY;
-        const ratio = distortion[y]?.[x] ?? 0;
-        const offsetX = Math.floor(-dx * ratio);
-        const offsetY = Math.floor(-dy * ratio);
-        const absolutePos = (y * width + x) * 2 + GUI_HEADER_OFFSET;
-        output.writeInt8(Math.max(-128, Math.min(127, offsetX)), absolutePos);
-        output.writeInt8(Math.max(-128, Math.min(127, offsetY)), absolutePos + 1);
+  distanceToPolygon(x, y, polygon) {
+    let best = Infinity;
+    const n = polygon.length;
+    for (let i = 0; i < n; i++) {
+      const a = polygon[i];
+      const b = polygon[(i + 1) % n];
+      const ex = b.x - a.x;
+      const ey = b.y - a.y;
+      const len2 = ex * ex + ey * ey;
+      let t = len2 > 0 ? ((x - a.x) * ex + (y - a.y) * ey) / len2 : 0;
+      t = Math.max(0, Math.min(1, t));
+      const px = a.x + ex * t;
+      const py = a.y + ey * t;
+      const d = Math.sqrt((x - px) * (x - px) + (y - py) * (y - py));
+      if (d < best) {
+        best = d;
       }
     }
-    output[0] = 0;
-    output[1] = 136;
-    output[2] = 154;
-    output[3] = 1;
-    output[4] = 246;
-    output[5] = 1;
-    output[6] = 0;
-    output[7] = 0;
-    output[8] = 0;
-    output[9] = 0;
-    output.writeUInt16LE(width, 2);
-    output.writeUInt16LE(height, 4);
-    output.writeUInt16LE(centerX, 10);
-    output.writeUInt16LE(centerY, 12);
-    return output;
+    return best === Infinity ? 0 : best;
   }
   /**
    * 判断点是否在多边形内部 (射线投射算法)
@@ -59870,34 +60373,6 @@ var GlassGenerator2 = class {
     return inside;
   }
   /**
-   * 计算从中心点沿指定方向到多边形边界的距离
-   */
-  rayPolygonIntersectionDistance(centerX, centerY, dirX, dirY, polygon) {
-    const dirLength = Math.sqrt(dirX * dirX + dirY * dirY);
-    if (dirLength < 1e-10) return 1;
-    const normDirX = dirX / dirLength;
-    const normDirY = dirY / dirLength;
-    let minDistance = Infinity;
-    const n = polygon.length;
-    for (let i = 0; i < n; i++) {
-      const j = (i + 1) % n;
-      const x1 = polygon[i].x, y1 = polygon[i].y;
-      const x2 = polygon[j].x, y2 = polygon[j].y;
-      const edgeX = x2 - x1;
-      const edgeY = y2 - y1;
-      const toEdgeX = x1 - centerX;
-      const toEdgeY = y1 - centerY;
-      const cross = normDirX * edgeY - normDirY * edgeX;
-      if (Math.abs(cross) < 1e-10) continue;
-      const t = (toEdgeX * edgeY - toEdgeY * edgeX) / cross;
-      const s = (toEdgeX * normDirY - toEdgeY * normDirX) / cross;
-      if (t > 1e-10 && s >= 0 && s <= 1) {
-        minDistance = Math.min(minDistance, t);
-      }
-    }
-    return minDistance === Infinity ? 1 : minDistance;
-  }
-  /**
    * 更新配置
    */
   setConfig(config) {
@@ -59910,59 +60385,111 @@ var GlassGenerator2 = class {
     return { ...this.config };
   }
   /**
-   * 将玻璃效果渲染到背景图片上，返回 base64 图片数据
-   * 输出范围限制为 SVG 矢量图形的边界
-   * @param glassData 玻璃数据 Buffer
+   * 将玻璃效果渲染到背景图片上，返回 base64 图片数据。
+   * 按运行时清晰模式 (gui_glass_core) 的公式：距离场折射 + 边缘 AA，
+   * 与 gui_glass 控件的默认参数一致 (只折射，不模糊、不染色)。
+   * @param fieldData 形状距离场资产 Buffer (gui_glass_field.h)
    * @param bgImagePath 背景图片路径
    * @param centerX 玻璃中心X坐标
    * @param centerY 玻璃中心Y坐标
    */
-  async renderGlassOnBackground(glassData, bgImagePath, centerX, centerY) {
+  async renderGlassOnBackground(fieldData, bgImagePath, centerX, centerY) {
     const fs56 = await import("fs");
     const bgBuffer = fs56.readFileSync(bgImagePath);
     const { width: bgWidth, height: bgHeight, data: bgData } = await this.decodePng(bgBuffer);
-    const glassWidth = glassData.readUInt16LE(2);
-    const glassHeight = glassData.readUInt16LE(4);
-    const GUI_HEADER_OFFSET2 = 14;
+    const width = fieldData.readUInt16LE(10);
+    const height = fieldData.readUInt16LE(12);
+    const gw = fieldData.readUInt16LE(14);
+    const gh = fieldData.readUInt16LE(16);
+    const gridOffset = fieldData.readUInt32LE(4);
+    const cell = 1 << fieldData[20];
+    const unit = fieldData[21];
+    const refract = Math.max(0, Math.min(255, Math.round((this.config.distortion ?? 0.05) * 2e3)));
+    const refractDepth = 16;
     const shapeCenterX = centerX ?? Math.floor(bgWidth / 2);
     const shapeCenterY = centerY ?? Math.floor(bgHeight / 2);
-    const outputX = Math.max(0, shapeCenterX - Math.floor(glassWidth / 2));
-    const outputY = Math.max(0, shapeCenterY - Math.floor(glassHeight / 2));
-    const outputWidth = Math.min(glassWidth, bgWidth - outputX);
-    const outputHeight = Math.min(glassHeight, bgHeight - outputY);
+    const left = shapeCenterX - Math.floor(width / 2);
+    const top = shapeCenterY - Math.floor(height / 2);
+    const outputX = Math.max(0, left);
+    const outputY = Math.max(0, top);
+    const outputWidth = Math.max(0, Math.min(width, bgWidth - outputX));
+    const outputHeight = Math.max(0, Math.min(height, bgHeight - outputY));
     const outputData = Buffer.alloc(outputWidth * outputHeight * 4);
+    const gridValue = (i, j) => fieldData.readInt8(gridOffset + j * gw + i) / unit;
+    const sample = (lx, ly) => {
+      const ax = lx / cell - 0.5;
+      const ay = ly / cell - 0.5;
+      let i0 = Math.floor(ax);
+      let j0 = Math.floor(ay);
+      i0 = gw === 1 ? 0 : Math.max(0, Math.min(gw - 2, i0));
+      j0 = gh === 1 ? 0 : Math.max(0, Math.min(gh - 2, j0));
+      const i1 = gw === 1 ? 0 : i0 + 1;
+      const j1 = gh === 1 ? 0 : j0 + 1;
+      const fu = gw === 1 ? 0 : ax - i0;
+      const fv = gh === 1 ? 0 : ay - j0;
+      const v00 = gridValue(i0, j0);
+      const v10 = gridValue(i1, j0);
+      const v01 = gridValue(i0, j1);
+      const v11 = gridValue(i1, j1);
+      return {
+        d: (v00 + (v10 - v00) * fu) * (1 - fv) + (v01 + (v11 - v01) * fu) * fv,
+        gx: ((v10 - v00) * (1 - fv) + (v11 - v01) * fv) / cell,
+        gy: ((v01 - v00) * (1 - fu) + (v11 - v10) * fu) / cell
+      };
+    };
+    const sampleBg = (px, py) => {
+      const cx = Math.max(0, Math.min(bgWidth - 1, px));
+      const cy = Math.max(0, Math.min(bgHeight - 1, py));
+      const x0 = Math.floor(cx);
+      const y0 = Math.floor(cy);
+      const x1 = Math.min(bgWidth - 1, x0 + 1);
+      const y1 = Math.min(bgHeight - 1, y0 + 1);
+      const fx = cx - x0;
+      const fy = cy - y0;
+      const at = (x, y, c) => bgData[(y * bgWidth + x) * 4 + c];
+      const out = [];
+      for (let c = 0; c < 4; c++) {
+        const topRow = at(x0, y0, c) + (at(x1, y0, c) - at(x0, y0, c)) * fx;
+        const botRow = at(x0, y1, c) + (at(x1, y1, c) - at(x0, y1, c)) * fx;
+        out.push(topRow + (botRow - topRow) * fy);
+      }
+      return out;
+    };
     for (let y = 0; y < outputHeight; y++) {
       for (let x = 0; x < outputWidth; x++) {
         const bgX = outputX + x;
         const bgY = outputY + y;
         const srcIdx = (bgY * bgWidth + bgX) * 4;
         const dstIdx = (y * outputWidth + x) * 4;
-        outputData[dstIdx] = bgData[srcIdx];
-        outputData[dstIdx + 1] = bgData[srcIdx + 1];
-        outputData[dstIdx + 2] = bgData[srcIdx + 2];
-        outputData[dstIdx + 3] = bgData[srcIdx + 3];
-      }
-    }
-    for (let y = 0; y < glassHeight; y++) {
-      const yRelative = y + shapeCenterY - Math.floor(glassHeight / 2);
-      for (let x = 0; x < glassWidth; x++) {
-        const xRelative = x + shapeCenterX - Math.floor(glassWidth / 2);
-        const glassPos = (y * glassWidth + x) * 2 + GUI_HEADER_OFFSET2;
-        const offsetX = glassData.readInt8(glassPos);
-        const offsetY = glassData.readInt8(glassPos + 1);
-        const srcX = xRelative + offsetX;
-        const srcY = yRelative + offsetY;
-        if (srcX < 0 || srcX >= bgWidth || srcY < 0 || srcY >= bgHeight) continue;
-        if (xRelative < outputX || xRelative >= outputX + outputWidth) continue;
-        if (yRelative < outputY || yRelative >= outputY + outputHeight) continue;
-        const outX = xRelative - outputX;
-        const outY = yRelative - outputY;
-        const srcIdx = (srcY * bgWidth + srcX) * 4;
-        const dstIdx = (outY * outputWidth + outX) * 4;
-        outputData[dstIdx] = bgData[srcIdx];
-        outputData[dstIdx + 1] = bgData[srcIdx + 1];
-        outputData[dstIdx + 2] = bgData[srcIdx + 2];
-        outputData[dstIdx + 3] = bgData[srcIdx + 3];
+        let r = bgData[srcIdx];
+        let g = bgData[srcIdx + 1];
+        let b = bgData[srcIdx + 2];
+        const a = bgData[srcIdx + 3];
+        const lx = bgX - left + 0.5;
+        const ly = bgY - top + 0.5;
+        if (lx >= 0 && ly >= 0 && lx <= width && ly <= height) {
+          const f3 = sample(lx, ly);
+          const cov = Math.max(0, Math.min(1, 0.5 - f3.d));
+          if (cov > 0) {
+            let sx = bgX;
+            let sy = bgY;
+            const len = Math.sqrt(f3.gx * f3.gx + f3.gy * f3.gy);
+            if (len > 1e-6 && refract > 0) {
+              const t = Math.max(0, Math.min(1, -f3.d / refractDepth));
+              const delta = refract * (1 - t) * (1 - t) * refractDepth / 255;
+              sx += f3.gx / len * delta;
+              sy += f3.gy / len * delta;
+            }
+            const c = sampleBg(sx, sy);
+            r = r + (c[0] - r) * cov;
+            g = g + (c[1] - g) * cov;
+            b = b + (c[2] - b) * cov;
+          }
+        }
+        outputData[dstIdx] = Math.round(r);
+        outputData[dstIdx + 1] = Math.round(g);
+        outputData[dstIdx + 2] = Math.round(b);
+        outputData[dstIdx + 3] = a;
       }
     }
     const pngBuffer = await this.encodePng(outputData, outputWidth, outputHeight);
@@ -60624,10 +61151,68 @@ Return('objs')
         this.currentRoot = void 0;
       }
     }
+    await this.generatePrimitive3DDescriptors(outputDir);
     this.cleanupNonRuntimeFiles(outputDir);
     this.writeRomfsVersionFile(outputDir, selected);
     if (options.packRomfs !== false) {
       await this.packRomfs(selected);
+    }
+  }
+  /**
+   * 扫描项目 HML，为使用内置图元（modelSource="primitive"）的 hg_3d
+   * 生成 g3m 描述符，按内容 hash 去重写入 build/assets/generated3d。
+   */
+  async generatePrimitive3DDescriptors(outputDir) {
+    const uiDir = path48.join(this.projectRoot, "ui");
+    if (!fs54.existsSync(uiDir)) {
+      return;
+    }
+    const hmlFiles = [];
+    const walk = (dir) => {
+      for (const entry of fs54.readdirSync(dir, { withFileTypes: true })) {
+        const fullPath = path48.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          walk(fullPath);
+        } else if (entry.name.toLowerCase().endsWith(".hml")) {
+          hmlFiles.push(fullPath);
+        }
+      }
+    };
+    walk(uiDir);
+    if (hmlFiles.length === 0) {
+      return;
+    }
+    const primitiveData = [];
+    const controller = new HmlController();
+    for (const file of hmlFiles) {
+      const document2 = await controller.loadFile(file);
+      for (const component of document2.view.components ?? []) {
+        const data = component.data;
+        if (component.type === "hg_3d" && data && isPrimitive3DMode(data)) {
+          primitiveData.push(data);
+        }
+      }
+    }
+    if (primitiveData.length === 0) {
+      return;
+    }
+    if (this.hasResourceGroups()) {
+      throw new Error(l10n.t("Built-in 3D primitives are not supported in projects with resource groups yet. Use a project without resource groups or use an external 3D model."));
+    }
+    const generatedPaths = /* @__PURE__ */ new Set();
+    const converter = new Model3DConverterService();
+    for (const data of primitiveData) {
+      const relativePath = getPrimitive3DRelativePath(data);
+      if (generatedPaths.has(relativePath)) {
+        continue;
+      }
+      generatedPaths.add(relativePath);
+      const outputPath = path48.join(outputDir, relativePath);
+      const result = await converter.convertPrimitive(data, outputPath);
+      if (!result.success) {
+        throw new Error(l10n.t("Failed to generate 3D primitive descriptor: {0}", result.error || relativePath));
+      }
+      this.logger.log(l10n.t("Generated built-in 3D primitive descriptor: {0}", relativePath));
     }
   }
   /**
