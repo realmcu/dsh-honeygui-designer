@@ -2,6 +2,7 @@ name: Publish DSH plugin
 
 # 发布 `dsh-honeygui-designer`：打 `vMAJOR.MINOR.PATCH` tag 触发（本地 `npm run release` 一步完成）。
 # 这个工作流校验 tag 与 master 上 package.json 的 version 一致，确认产物已入库，
+# 通过 npm trusted publishing（OIDC，不需要 NPM_TOKEN）发布到 npm，
 # 自动创建 GitHub Release（附 npm pack 打好的 tarball），
 # 然后触发 Deploy Plugin Market Index 重新生成 /market/index.json（pin 到 master 最新 commit）。
 on:
@@ -22,6 +23,7 @@ concurrency:
 permissions:
   contents: write # 创建 GitHub Release 并上传 tarball
   actions: write # 发布完成后触发 Deploy Plugin Market Index 刷新索引
+  id-token: write # npm trusted publishing (OIDC)
 
 jobs:
   publish:
@@ -84,6 +86,26 @@ jobs:
             fi
           done
           exit $missing
+
+      # npm trusted publishing：OIDC 认证，不需要 NPM_TOKEN；npm CLI 需 >= 11.5.1
+      - name: Setup Node.js for npm publish
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          registry-url: https://registry.npmjs.org
+
+      - name: Upgrade npm CLI
+        run: npm install -g npm@latest
+
+      - name: Publish to npm
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if npm view "dsh-honeygui-designer@${VERSION}" version >/dev/null 2>&1; then
+            echo "dsh-honeygui-designer@${VERSION} 已在 npm 上，跳过发布"
+            exit 0
+          fi
+          npm publish --access public --provenance
 
       # GitHub Release：市场目录 CI 从这里读版本号，dshmarket 也会优先用 Release 里的 tarball 安装
       - name: Create or update GitHub Release
