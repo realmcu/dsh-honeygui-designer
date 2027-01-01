@@ -78,11 +78,11 @@ jobs:
       - name: Verify designer build artifacts match provenance
         run: node scripts/check-sync.mjs
 
-      # git 来源要求产物入库，否则用户装出来的插件没有设计器、引擎和编译工具链
+      # git 来源要求产物入库，否则用户装出来的插件没有设计器和编译工具链
       - name: Verify release artifacts are committed
         run: |
           missing=0
-          for file in web/index.html engine/generate.mjs lib/sim; do
+          for file in web/index.html lib/sim; do
             if ! git ls-files --error-unmatch "$file" >/dev/null 2>&1; then
               echo "::error::$file 不在 master 里：先在 HoneyDesigner 主仓构建，再 npm run build 同步产物并提交"
               missing=1
@@ -90,7 +90,7 @@ jobs:
           done
           exit $missing
 
-      # 主仓同步：设计器、无头引擎与仿真工具链的源码都在 HoneyDesigner 主仓。
+      # 主仓同步：设计器与仿真工具链的源码都在 HoneyDesigner 主仓（无头引擎来自 @realmcu/honeydesigner 依赖）。
       # npm 发布前在 CI 里直接构建 realmcu/HoneyDesigner master 并同步产物，
       # 不依赖 master 上提交的 web/ 是否为最新构建。
       - name: Checkout HoneyDesigner (main repo)
@@ -133,13 +133,9 @@ jobs:
         working-directory: HoneyDesigner
         run: node scripts/prebuild-web-videos.js --cache ~/.cache/honeygui-web-videos
 
-      - name: Build HoneyDesigner generate tool
-        working-directory: HoneyDesigner
-        run: npm run build:generate-tool
-
-      # 复制主仓构建产物到本仓库（web/、engine/、lib/sim）并写 designer-build.json
+      # 复制主仓构建产物到本仓库（web/、lib/sim）并写 designer-build.json
       - name: Sync HoneyDesigner artifacts into plugin
-        run: npm run build -- --skip-web --skip-engine
+        run: npm run build -- --skip-web
 
       - name: Verify synchronized bundle against HoneyDesigner
         run: node scripts/check-sync.mjs

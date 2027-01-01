@@ -27,6 +27,9 @@
     "node": ">=20",
     "dsh": ">=0.2.3"
   },
+  "dependencies": {
+    "@realmcu/honeydesigner": "^2.2.18"
+  },
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
@@ -39,7 +42,6 @@
     "client.js",
     "cordis.patch.yml",
     "server",
-    "engine",
     "lib",
     "web",
     "locale/*.json",

@@ -19,7 +19,7 @@ npm 包名 `dsh-honeygui-designer`。DSH 插件市场索引优先列已发布的
 | Client 半边 | `client.js` | 侧栏脚部图标 + 插件页「打开设计器」按钮，让右侧面板加载设计器；每会话一个设计器与工程的专属会话；会话头部「设计模式」三栏外壳 |
 | 单测 | `tests/` | 工程 ↔ 会话关联规则、工程目录解析、面板新建工程、方案、设计模式：`npm test` |
 | 设计器 | `web/` | HoneyDesigner 主仓 `npm run build:web` 的产物副本（由 `npm run build` 同步，随版本提交入库；默认不含浏览器内编译工具链，见「构建」） |
-| 无头引擎 | `engine/generate.mjs` | HoneyDesigner 主仓 `npm run build:generate-tool` 的产物副本（同上） |
+| 无头引擎 | `@realmcu/honeydesigner`（npm 依赖） | HoneyDesigner 主仓 `npm run build:generate-tool` 打出的 `generate.mjs`，随主仓版本发布；`honeygui_validate` / `honeygui_codegen` / `honeygui_build` 调用它 |
 | 市场索引 | `scripts/market-index.mjs` | 生成 DSH 插件市场索引（format 1） |
 
 ## 安装
@@ -49,12 +49,11 @@ dsh plugin --profile web add github:realmcu/dsh-honeygui-designer
 
 ## 构建
 
-设计器、代码生成器、仿真工具链的源码都在 HoneyDesigner 主仓，本仓库只消费构建产物：
+设计器、仿真工具链的源码都在 HoneyDesigner 主仓，本仓库只消费构建产物（无头生成器走 npm 依赖 `@realmcu/honeydesigner`）：
 
 | 本仓库 | 来源（HoneyDesigner 主仓） |
 |---|---|
 | `web/` | `dist/web`（`npm run build:web`） |
-| `engine/generate.mjs` | `dist/generate-tool/generate.mjs`（`npm run build:generate-tool`） |
 | `lib/sim/` | `lib/sim` |
 
 先准备主仓（默认同级目录 `../HoneyDesigner`，也可以用 `--honeygui` 或 `HONEYGUI_REPO` 指定），在主仓装好依赖；然后在插件仓执行：
@@ -67,9 +66,9 @@ npm run build
 npm run build -- --honeygui ../HoneyDesigner
 ```
 
-`npm run build` 会调用主仓的 `build:web` 与 `build:generate-tool`，再复制产物到本仓库；
+`npm run build` 会调用主仓的 `build:web`，再复制产物到本仓库；
 复制完 `web/` 后会生成 `designer-build.json`，记录本次同步对应的 HoneyDesigner 提交与产物摘要。
-`--skip-web` / `--skip-engine` 复用主仓已有构建，`--skip-lib-sim` 复用本仓库已有工具链。
+`--skip-web` 复用主仓已有构建，`--skip-lib-sim` 复用本仓库已有工具链。
 
 发布前一致性校验（`npm run check:sync`，`npm publish` 的 `prepublishOnly` 与 CI 也会跑）：
 
@@ -110,8 +109,8 @@ npm run release -- patch        :: 0.1.1 → 0.1.2；也可以 minor / major / �
 
 `.github/workflows/publish.yml` 在 tag 推送后自动：校验 tag 与 master 上 `package.json` 的
 version 一致 → 检出 `realmcu/HoneyDesigner` master 并构建（`npm ci`、`build:web`、
-`prepare-web-sim.js --preview-only`、`prebuild-web-videos.js`、`build:generate-tool`）→
-`npm run build -- --skip-web --skip-engine` 把 `web/`、`engine/`、`lib/sim` 同步进来并写
+`prepare-web-sim.js --preview-only`、`prebuild-web-videos.js`）→
+`npm run build -- --skip-web` 把 `web/`、`lib/sim` 同步进来并写
 `designer-build.json` → `check-sync` 完整校验 → 通过 npm trusted publishing（OIDC，不需要
 NPM_TOKEN）执行 `npm publish --access public --provenance` → 创建 GitHub Release（标题
 `HoneyDesigner <版本>`，附 `npm pack` 打好的 tarball）→ 触发 `.github/workflows/market.yml`
@@ -119,7 +118,7 @@ NPM_TOKEN）执行 `npm publish --access public --provenance` → 创建 GitHub 
 Release 也可以手动补建：Releases → Draft a new release，选已有的 tag 即可（工作流会更新已存在的 Release）。
 
 发版前不再要求本地同步主仓：CI 里总是从 HoneyDesigner master 重新构建。master 里提交的
-`web/`/`engine/`/`lib/sim` 只作为 git 来源兜底和离线开发用，`npm run check:sync` 仍可在本地手动跑。
+`web/`/`lib/sim` 只作为 git 来源兜底和离线开发用，`npm run check:sync` 仍可在本地手动跑。
 
 npm 发布成功后，索引会自动改列 npm 版本；没发到 npm 的版本仍由 git 条目兜底。切回纯 npm 时
 把 `market.yml` 的 `--source auto` 改成 `--source npm`、产物不再入库即可。

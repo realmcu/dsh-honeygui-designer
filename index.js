@@ -6,7 +6,7 @@
  *    面板里打开的是 http://127.0.0.1:<port>/?embed=1&ws=<工程目录>。
  * 2. 注册 honeygui_validate / honeygui_codegen / honeygui_build / honeygui_selection /
  *    honeygui_variant_save / honeygui_variant_list / honeygui_variant_apply 工具：
- *    前三个跑的是打包出来的无头引擎（engine/generate.mjs），第四个读面板实时选区，
+ *    前三个跑的是 @realmcu/honeydesigner 提供的无头引擎（generate.mjs），第四个读面板实时选区，
  *    后三个管理方案快照（保存 / 列出 / 采用）；都不需要打开 VS Code。
  *
  * 页面和 API 同源，所以设计器直接读写本地工程目录，不需要 CORS。
@@ -14,6 +14,7 @@
 import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
+import { createRequire } from 'node:module';
 import net from 'node:net';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -23,7 +24,9 @@ import { diagnose, RECOMMENDED_PLUGINS } from './server/diagnose.mjs';
 import { buildIssue } from './server/issue.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const ENGINE = path.join(HERE, 'engine', 'generate.mjs');
+const require = createRequire(import.meta.url);
+// 无头生成器由 npm 依赖 @realmcu/honeydesigner 提供（与 HoneyDesigner 主仓同号发布）
+const ENGINE = require.resolve('@realmcu/honeydesigner/generate.mjs');
 const PACKAGE_VERSION = (() => {
   try {
     return JSON.parse(fs.readFileSync(path.join(HERE, 'package.json'), 'utf8')).version;

@@ -1,16 +1,16 @@
 #!/usr/bin/env node
 /**
- * 从 HoneyDesigner 主仓同步设计器、无头引擎与仿真工具链到本仓库。
+ * 从 HoneyDesigner 主仓同步设计器与仿真工具链到本仓库。
  *
  *   npm run build                                # 默认从 ../HoneyDesigner 同步（必要时先构建）
  *   npm run build -- --honeygui D:/src/HoneyDesigner
  *   npm run build -- --skip-web                  # 复用主仓已有 dist/web
- *   npm run build -- --skip-engine               # 复用主仓已有 dist/generate-tool
  *   npm run build -- --skip-lib-sim              # 不重新复制 lib/sim
  *   npm run build -- --with-toolchain            # 连浏览器内编译工具链一起带上（默认不带）
  *
- * 设计器、代码生成器和仿真工具链的源码都在 HoneyDesigner 主仓；本仓库只保存
+ * 设计器和仿真工具链的源码都在 HoneyDesigner 主仓；本仓库只保存
  * DSH 适配层与分发用产物，产物随版本提交入库（git 来源分发需要）。
+ * 无头生成器不在这里同步：它来自 npm 依赖 @realmcu/honeydesigner。
  *
  * 复制时跳过两类东西：
  *   1. sourcemap —— 插件里用不到，占 10MB 左右；
@@ -20,7 +20,7 @@
  *      sim/engine 与 sim/videos 始终保留（快速预览仿真、视频预览）。
  */
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { cpSync, existsSync, readdirSync, rmSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { writeWebProvenance } from './web-provenance.mjs';
@@ -45,7 +45,6 @@ const DIST = path.join(HONEYGUI, 'dist', 'web');
 const TARGET = path.join(REPO, 'web');
 
 const skipWeb = process.argv.includes('--skip-web');
-const skipEngine = process.argv.includes('--skip-engine');
 const skipLibSim = process.argv.includes('--skip-lib-sim');
 /** 默认不带浏览器内编译工具链（DSH 里用本机 scons/gcc 编译）；--with-toolchain 才打包 */
 const withToolchain = process.argv.includes('--with-toolchain');
@@ -114,21 +113,6 @@ const bytes = sizeOf(TARGET);
 const note = withToolchain ? '已跳过 sourcemap（含浏览器内编译工具链）' : '已跳过 sourcemap 与浏览器内编译工具链';
 console.log(`build: ${path.relative(REPO, TARGET)} (${(bytes / 1024 / 1024).toFixed(1)} MB，${note})`);
 console.log(`build: designer-build.json (HoneyDesigner ${provenance.designer.commit ? provenance.designer.commit.slice(0, 8) : '未知提交'}${provenance.designer.dirty ? '，有未提交改动' : ''})`);
-
-// 无头生成引擎：agent 工具用它校验/生成，不需要浏览器面板
-if (!skipEngine) {
-    runNpm('build:generate-tool');
-}
-const engineSource = path.join(HONEYGUI, 'dist', 'generate-tool', 'generate.mjs');
-if (!existsSync(engineSource)) {
-    console.error(`build: ${engineSource} 不存在，先在 HoneyDesigner 里执行 npm run build:generate-tool（或去掉 --skip-engine）`);
-    process.exit(1);
-}
-const engineTargetDir = path.join(REPO, 'engine');
-mkdirSync(engineTargetDir, { recursive: true });
-const engineTarget = path.join(engineTargetDir, 'generate.mjs');
-copyFileSync(engineSource, engineTarget);
-console.log(`build: engine/generate.mjs (${(statSync(engineTarget).size / 1024 / 1024).toFixed(1)} MB)`);
 
 // 仿真工具链：编译要用的 win32_sim 脚手架、引擎头文件与预编译库（约 17MB）。
 // 只在调 honeygui_build 时才用到，但必须随包分发——用户机器上没有主仓。

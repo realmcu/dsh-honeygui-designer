@@ -13,7 +13,7 @@
  *   --source npm（默认）  从 registry 读该包已发布的全部版本，含预发布版
  *                        （DSH 默认挑最高的非预发布版，需要灰度的人自己在版本列表里选预发布版）
  *   --source git          只列一个版本，pin 到 --commit，从 git 装；
- *                        要求 web/ 与 engine/ 已被 git 跟踪，否则装出来没有设计器
+ *                        要求 web/ 已被 git 跟踪，否则装出来没有设计器
  *   --source auto         有 npm 版本就列 npm，当前版本不在 npm 上时补一个 git 条目兜底
  *                        （Deploy Plugin Market Index 用这个：npm 不可用时照样能分发）
  *
@@ -207,9 +207,9 @@ async function tryReadRegistryVersions(options) {
   }
 }
 
-/** git 来源要求产物已被跟踪，否则装出来的插件没有设计器和引擎 */
+/** git 来源要求产物已被跟踪，否则装出来的插件没有设计器 */
 function assertArtifactsTracked(commit) {
-  const required = ['web/index.html', 'engine/generate.mjs'];
+  const required = ['web/index.html'];
   let tracked;
   try {
     tracked = execFileSync('git', ['ls-tree', '-r', '--name-only', commit], { cwd: REPO, encoding: 'utf8' }).split('\n');
@@ -220,7 +220,7 @@ function assertArtifactsTracked(commit) {
   if (missing.length > 0) {
     fail(
       `git 来源要求产物入库，但 ${commit} 里没有 ${missing.join('、')}。\n`
-      + '  先用 npm run build 从 HoneyDesigner 主仓同步产物，再把 web/ 与 engine/ 提交进仓库；\n'
+      + '  先用 npm run build 从 HoneyDesigner 主仓同步产物，再把 web/ 提交进仓库；\n'
       + '  否则用 --source npm 发预发布版做灰度。',
     );
   }

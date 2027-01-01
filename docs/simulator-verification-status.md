@@ -58,7 +58,7 @@
   启动前删除旧的 `build/hd_inspect.port`。
 - `SimulationService.getRunningBuildDir()`：供扩展 API 找到正在运行的仿真的 build 目录。
 - 改完 `BuildCore.ts` / `SConstructTemplate.ts` 后需 `npm run build:generate-tool`，
-  并把 `dist/generate-tool/generate.mjs` 同步到插件仓 `engine/generate.mjs`（插件 `npm run build` 也会做）。
+  并随 `@realmcu/honeydesigner` 发到 npm（语义同主仓版本）；插件通过该 npm 依赖拿到 `generate.mjs`。
 
 ### 2.3 宿主侧：DSH 插件（插件仓）
 
@@ -165,7 +165,7 @@
 - `lib/sim/win32_sim`、`lib/sim/include`、`lib/sim/{win32,linux}` 由 `.github/workflows/update-sim-assets.yml`
   每日从 realmcu/HoneyGUI 上游同步并整目录覆盖：**不要在主仓手改**，需要改去上游提 PR。
 - `lib/sim/inspect/` 不在同步覆盖列表里，可长期维护；主仓是源，改后要同步到插件仓 `lib/sim/inspect/`，
-  并按插件发布流程更新 `engine/generate.mjs`（主仓 `npm run build:generate-tool`）。
+  无头生成器随 `@realmcu/honeydesigner` npm 包发布（主仓 `npm run build:generate-tool`）。
 - `hd_inspect.c` 只用引擎公开头文件与接口，不改引擎；依赖 `customSurface`（全局非 static）、
   indev/dc 结构体布局，上游升级后以「编译仿真」能否通过为哨兵。
 - 仿真检查服务只监听 `127.0.0.1` 并校验 Origin/Host；新增接口沿用同一校验。
