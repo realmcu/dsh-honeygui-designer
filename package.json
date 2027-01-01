@@ -1,6 +1,6 @@
 {
   "name": "dsh-honeygui-designer",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "type": "module",
   "description": "HoneyGUI designer in the DeepSeek Harness right sidebar: edit local .hml projects, validate HML and generate C sources.",
   "keywords": [
