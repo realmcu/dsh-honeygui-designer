@@ -20,7 +20,8 @@ const PACKAGE = path.join(ROOT, 'package.json');
 const SEMVER = /^(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?$/;
 
 function git(args, options = {}) {
-  return execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', stdio: options.stdio ?? 'pipe' }).trim();
+  const out = execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', stdio: options.stdio ?? 'pipe' });
+  return out == null ? '' : String(out).trim();
 }
 
 function fail(message) {
