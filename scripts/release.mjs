@@ -1,6 +1,7 @@
 /**
- * 发一版：改版本号 → 校验产物 → 提交 → 打 tag → 推送。
- * 推上去后 GitHub 的 publish 工作流会校验 tag、创建 Release（附 tarball）并刷新市场索引。
+ * 发一版：改版本号 → 提交 → 打 tag → 推送。
+ * 推上去后 GitHub 的 publish 工作流会从 HoneyDesigner 主仓构建并同步产物，
+ * 通过 trusted publishing 发布到 npm，创建 Release（附 tarball）并刷新市场索引。
  *
  *   npm run release -- patch        // 0.1.1 → 0.1.2
  *   npm run release -- minor        // 0.1.1 → 0.2.0
@@ -61,10 +62,6 @@ try {
 } catch (error) {
   fail(`连不上远端，无法确认 tag ${tag} 是否已存在：${error.message}`);
 }
-
-// 产物一致性：web/ 必须与 designer-build.json 记录的来源构建一致
-console.log('release: 校验构建产物…');
-execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'check-sync.mjs')], { cwd: ROOT, stdio: 'inherit' });
 
 // 只替换 package.json 里的 version 字段，保留其余格式
 const text = fs.readFileSync(PACKAGE, 'utf8');

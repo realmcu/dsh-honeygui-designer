@@ -76,7 +76,8 @@ npm run build -- --honeygui ../HoneyDesigner
 - 校验 `web/` 内容与 `designer-build.json` 记录的摘要一致，没被手工改过或漏同步；
 - 本机找得到 HoneyDesigner 主仓时（默认同级 `../HoneyDesigner`，或 `--honeygui` / `HONEYGUI_REPO`），
   再比对主仓 `dist/web` 与 `web/` 逐文件一致、主仓提交就是记录里的提交，且构建相关源码没有未提交改动；
-- 找不到主仓时（如 GitHub Actions）只做摘要校验并给出提示。
+- 找不到主仓时（如 `test.yml` 里）只做摘要校验并给出提示；`publish.yml` 会在 CI 里检出
+  `realmcu/HoneyDesigner` master 构建并同步产物，再做上面的完整校验。
 
 默认复制会跳过 sourcemap 和浏览器内「完整编译」用的工具链（`sim/clang` 约 100MB、
 `sim/binaryen` 约 14MB 与头文件包），`web/` 约 18MB、npm 包 12.8MB；带上则是
@@ -103,20 +104,22 @@ npm run build
 npm run release -- patch        :: 0.1.1 → 0.1.2；也可以 minor / major / 指定版本号（如 0.2.0-rc.1）
 ```
 
-`npm run release`（`scripts/release.mjs`）依次：跑 `npm run check:sync` 校验产物 → 改
-`package.json` 的 version → 提交 `chore: release <版本>` → 打 tag `v<版本>` → 推送 master 和 tag。
+`npm run release`（`scripts/release.mjs`）依次：改 `package.json` 的 version → 提交
+`chore: release <版本>` → 打 tag `v<版本>` → 推送 master 和 tag。
 加 `--no-push` 可以只提交和打 tag、先不推。
 
-`npm run check:sync` 必须在同步过主仓最新构建的机器上通过（同级的 HoneyDesigner 主仓存在），
-否则会报出 `web/` 与主仓构建不一致或提交未对齐，避免把旧设计器产物发给用户。
-
 `.github/workflows/publish.yml` 在 tag 推送后自动：校验 tag 与 master 上 `package.json` 的
-version 一致 → 确认产物目录都在 master 里 → 创建 GitHub Release（标题 `HoneyDesigner <版本>`，
-附 `npm pack` 打好的 tarball）→ 触发 `.github/workflows/market.yml` 重新生成并部署索引。
-`market.yml` 在 master 的产物或索引脚本发生变化时也会自动重新部署。
+version 一致 → 检出 `realmcu/HoneyDesigner` master 并构建（`npm ci`、`build:web`、
+`prepare-web-sim.js --preview-only`、`prebuild-web-videos.js`、`build:generate-tool`）→
+`npm run build -- --skip-web --skip-engine` 把 `web/`、`engine/`、`lib/sim` 同步进来并写
+`designer-build.json` → `check-sync` 完整校验 → 通过 npm trusted publishing（OIDC，不需要
+NPM_TOKEN）执行 `npm publish --access public --provenance` → 创建 GitHub Release（标题
+`HoneyDesigner <版本>`，附 `npm pack` 打好的 tarball）→ 触发 `.github/workflows/market.yml`
+重新生成并部署索引。`market.yml` 在 master 的产物或索引脚本发生变化时也会自动重新部署。
 Release 也可以手动补建：Releases → Draft a new release，选已有的 tag 即可（工作流会更新已存在的 Release）。
-这个工作流本身**不执行 `npm publish`**：npm 包需在账号可用后手动执行 `npm publish --access public`，
-或在配好 npm trusted publishing 后给工作流加一步。
+
+发版前不再要求本地同步主仓：CI 里总是从 HoneyDesigner master 重新构建。master 里提交的
+`web/`/`engine/`/`lib/sim` 只作为 git 来源兜底和离线开发用，`npm run check:sync` 仍可在本地手动跑。
 
 npm 发布成功后，索引会自动改列 npm 版本；没发到 npm 的版本仍由 git 条目兜底。切回纯 npm 时
 把 `market.yml` 的 `--source auto` 改成 `--source npm`、产物不再入库即可。

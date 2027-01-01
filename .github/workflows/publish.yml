@@ -2,6 +2,7 @@ name: Publish DSH plugin
 
 # 发布 `dsh-honeygui-designer`：打 `vMAJOR.MINOR.PATCH` tag 触发（本地 `npm run release` 一步完成）。
 # 这个工作流校验 tag 与 master 上 package.json 的 version 一致，确认产物已入库，
+# 从 HoneyDesigner 主仓（realmcu/HoneyDesigner master）重新构建并同步 web/、engine/、lib/sim，
 # 通过 npm trusted publishing（OIDC，不需要 NPM_TOKEN）发布到 npm，
 # 自动创建 GitHub Release（附 npm pack 打好的 tarball），
 # 然后触发 Deploy Plugin Market Index 重新生成 /market/index.json（pin 到 master 最新 commit）。
@@ -28,6 +29,8 @@ permissions:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    env:
+      HONEYGUI_REPO: ${{ github.workspace }}/HoneyDesigner
 
     steps:
       - name: Resolve release tag
@@ -71,7 +74,7 @@ jobs:
 
           echo "version=$package_version" >> "$GITHUB_OUTPUT"
 
-      # 一致性兜底：web/ 必须与 designer-build.json 记录的来源构建一致（CI 里没有主仓，只校验摘要）
+      # 一致性兜底：master 里提交的 web/ 必须与 designer-build.json 记录一致（此时主仓尚未检出，只校验摘要）
       - name: Verify designer build artifacts match provenance
         run: node scripts/check-sync.mjs
 
@@ -86,6 +89,60 @@ jobs:
             fi
           done
           exit $missing
+
+      # 主仓同步：设计器、无头引擎与仿真工具链的源码都在 HoneyDesigner 主仓。
+      # npm 发布前在 CI 里直接构建 realmcu/HoneyDesigner master 并同步产物，
+      # 不依赖 master 上提交的 web/ 是否为最新构建。
+      - name: Checkout HoneyDesigner (main repo)
+        uses: actions/checkout@v4
+        with:
+          repository: realmcu/HoneyDesigner
+          ref: master
+          path: HoneyDesigner
+
+      - name: Setup Node.js 20.19 for HoneyDesigner build
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20.19.x
+
+      - name: Install HoneyDesigner dependencies
+        working-directory: HoneyDesigner
+        run: npm ci
+
+      - name: Build HoneyDesigner web designer
+        working-directory: HoneyDesigner
+        run: npm run build:web
+
+      # 快速预览引擎（gui.js / gui.wasm / web_sim.js）并更新 precache 版本号；
+      # 插件包不带浏览器内编译工具链（clang / binaryen / toolchain.pack），用 --preview-only 即可
+      - name: Prepare HoneyDesigner web simulation
+        working-directory: HoneyDesigner
+        run: node scripts/prepare-web-sim.js --preview-only
+
+      - name: Install FFmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
+      - name: Restore prebuilt video cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/honeygui-web-videos
+          key: web-videos-${{ github.run_id }}
+          restore-keys: web-videos-
+
+      - name: Prebuild HoneyDesigner web videos
+        working-directory: HoneyDesigner
+        run: node scripts/prebuild-web-videos.js --cache ~/.cache/honeygui-web-videos
+
+      - name: Build HoneyDesigner generate tool
+        working-directory: HoneyDesigner
+        run: npm run build:generate-tool
+
+      # 复制主仓构建产物到本仓库（web/、engine/、lib/sim）并写 designer-build.json
+      - name: Sync HoneyDesigner artifacts into plugin
+        run: npm run build -- --skip-web --skip-engine
+
+      - name: Verify synchronized bundle against HoneyDesigner
+        run: node scripts/check-sync.mjs
 
       # npm trusted publishing：OIDC 认证，不需要 NPM_TOKEN；npm CLI 需 >= 11.5.1
       - name: Setup Node.js for npm publish
